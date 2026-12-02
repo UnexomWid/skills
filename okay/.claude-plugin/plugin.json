@@ -1,0 +1,6 @@
+{
+  "name": "okay",
+  "version": "0.6.3",
+  "description": "Okay: one orchestrator session and its workers, set up for any project with /ok-init. The Okay pane shows the plan's stages and every subagent live, and each worker leaves one stats line",
+  "types": "./types/index.d.ts"
+}
