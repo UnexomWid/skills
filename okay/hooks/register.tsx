@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { ElementTable, EngineInterface, Register, RenderSurface, TurnCompleteInput } from 'claude-code'
+import type { ElementTable, EngineInterface, Register, RenderSurface, Timer, TurnCompleteInput } from 'claude-code'
 
 import type { Align, Board, Mark, Stage, Tab, Task, Worker, WorkerState } from '../types'
 import { argsOf, okPathOf, promptOf, STATS_FILE, statsLineOf, withLine } from './okay'
@@ -18,6 +18,8 @@ import {
   OK_FOLDER,
   READ_ONLY_TYPES,
   readableModel,
+  reportNameOf,
+  REPORTS_FOLDER,
   withAgent,
   withModel,
   withNow,
@@ -57,6 +59,7 @@ const STAGE_GAP = 1
 const QUIET = 'inactive'
 const NO_NAME = '(no stage)'
 const TABS: readonly Tab[] = ['stages', 'workers']
+const NO_OK = { text: `No ${OK_FOLDER} folder in this project. /ok-init makes one.` }
 // The terminal draws a Progress as its label line with a bar line under it.
 const TERMINAL_PROGRESS_ROWS = 2
 
@@ -68,7 +71,7 @@ const workers = atom({ plugin: 'okay', key: 'workers' } as const, [], { shape: '
 const alignment = atom({ plugin: 'okay', key: 'align' } as const, 'top' as Align)
 const spawns = atom({ plugin: 'okay', key: 'spawns' } as const, {} as Record<string, string>)
 const resumes = atom({ plugin: 'okay', key: 'resumes' } as const, {} as Record<string, number>)
-const EMPTY_BOARD: Board = { path: '', hasOk: false, isFound: false, plan: { title: '', notes: [], stages: [] } }
+const EMPTY_BOARD: Board = { path: '', hasOk: false, isFound: false, plan: { title: '', stages: [] } }
 const board = atom({ plugin: 'okay', key: 'board' } as const, EMPTY_BOARD, { shape: 'board-4' })
 const folds = atom({ plugin: 'okay', key: 'folds' } as const, {} as Record<string, boolean>)
 const shownTab = atom({ plugin: 'okay', key: 'tab' } as const, 'stages' as Tab)
@@ -106,10 +109,12 @@ type Cached = { mtimeMs: number; size: number; text: string }
 
 const cache = new Map<string, Cached>()
 const efforts = new Map<string, string>()
+const toolCalls = new Map<string, number>()
 let lastJson = ''
 let isPolling = false
 let stagesStamp = ''
 let appending: Promise<unknown> = Promise.resolve()
+let ticker: Timer | undefined
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -139,22 +144,23 @@ export const register: Register = on => {
     await loadAlign($).catch(() => undefined)
     await loadTab($).catch(() => undefined)
     await loadHides($).catch(() => undefined)
-    $.clock.every(POLL_MS, () => void poll($).catch(() => undefined))
-    void poll($).catch(() => undefined)
-    void $.ui.open({ id: PANE, title: TITLE })
+    ticker?.cancel()
+    ticker = undefined
+    await wake($)
 
     return next(e)
   })
 
   on('command.run', { command: 'ok-init' }, ($, e) => handOff($, 'ok-init', e.args))
 
-  on('command.run', { command: 'ok-continue' }, ($, e) => handOff($, 'ok-continue', e.args))
+  on('command.run', { command: 'ok-continue' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-continue', e.args) : NO_OK))
 
-  on('command.run', { command: 'ok-rules' }, ($, e) => handOff($, 'ok-rules', e.args))
+  on('command.run', { command: 'ok-rules' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-rules', e.args) : NO_OK))
 
-  on('command.run', { command: 'ok-workers' }, $ => openOn($, 'workers'))
+  on('command.run', { command: 'ok-workers' }, async $ => ((await wake($)) ? openOn($, 'workers') : NO_OK))
 
   on('command.run', { command: 'ok-stages' }, async ($, e) => {
+    if (!(await wake($))) return NO_OK
     const opened = await openOn($, 'stages')
     return e.args.trim() === '' ? opened : { text: `The stages file is always ${OK_FOLDER}/${STAGES_FILE}. ${opened.text}` }
   })
@@ -164,7 +170,17 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('tool.call', ($, e, next) => {
+    if (e.agentId !== undefined) toolCalls.set(e.agentId, (toolCalls.get(e.agentId) ?? 0) + 1)
+    return next(e)
+  })
+
   on('agent.spawn', async ($, e, next) => {
+    const callId = e.tool_use_id ?? ''
+    const effort = efforts.get(callId)
+    efforts.delete(callId)
+    if (!(await wake($))) return next(e)
+
     if (e.resume !== undefined) {
       const resumed = await next(e)
       if (resumed.deny === undefined) await markResumed($, e.resume.agentId).catch(() => undefined)
@@ -175,16 +191,14 @@ export const register: Register = on => {
     const isTracked = e.workflow === undefined && e.isTeammate !== true
     if (!isTracked || !isInjectOn(await $.env.get('AGENT_PROGRESS_INJECT'))) return next(e)
 
-    const callId = e.tool_use_id ?? ''
-    const effort = efforts.get(callId)
-    efforts.delete(callId)
     const icon = iconFromPrompt(e.prompt)
     const guess = readableModel(e.model ?? (e.fork ? e.parentModel : undefined), effort)
     const path = await freePath($, e.description, callId)
     await $.fs.write(path, headOf({ title: e.description, icon, model: guess }))
 
     const isReadOnly = READ_ONLY_TYPES.includes(e.subagentType)
-    const started = await next(isReadOnly ? e : { ...e, prompt: e.prompt + blockOf(path, icon === '') })
+    const report = isReadOnly ? undefined : await reportPath($, e.description)
+    const started = await next(isReadOnly ? e : { ...e, prompt: e.prompt + blockOf(path, icon === '', report) })
     await afterSpawn($, path, started, guess, effort).catch(() => undefined)
 
     return started
@@ -192,7 +206,9 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const ended = await next(e)
-    if (e.agentId !== undefined) await markEnd($, e.agentId, e).catch(() => undefined)
+    const isOn = await wake($)
+    if (e.agentId !== undefined && isOn) await markEnd($, e.agentId, e).catch(() => undefined)
+    if (e.agentId !== undefined) toolCalls.delete(e.agentId)
     return ended
   })
 
@@ -231,7 +247,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap={1}>
           {bar}
-          {boardOf($, ui, e.surface, await read($, board), await read($, folds), list, isHiding)}
+          {boardOf($, ui, e.surface, await boardNow($), await read($, folds), list, isHiding)}
         </Box>
       )
     }
@@ -360,21 +376,9 @@ function boardOf(
   if (plan.stages.length === 0) return <Text dimColor>No stages in {view.path}</Text>
 
   const shown = plan.stages.flatMap((stage, index) => (isHiding && stageStateOf(stage) === 'done' ? [] : [{ stage, index }]))
-  const stages = (
+  return (
     <Box flexDirection="column">
       {shown.map(({ stage, index }, place) => stageOf($, ui, surface, stage, index, place < shown.length - 1, folded, list, isHiding))}
-    </Box>
-  )
-  if (plan.notes.length === 0) return stages
-
-  return (
-    <Box flexDirection="column" gap={1}>
-      <Box flexDirection="column">
-        {plan.notes.map(note => (
-          <Text dimColor>{note}</Text>
-        ))}
-      </Box>
-      {stages}
     </Box>
   )
 }
@@ -608,9 +612,27 @@ async function flipHide($: EngineInterface, tab: Tab) {
 
 async function placesNow($: EngineInterface) {
   const root = await $.session.root()
-  const info = await $.session.info()
   const hasOk = await $.fs.exists(okPathOf(root)).catch(() => false)
-  return { root, hasOk, folder: folderOf(root, info.scratchpadDir, hasOk) }
+  return { root, hasOk, folder: folderOf(root) }
+}
+
+async function wake($: EngineInterface): Promise<boolean> {
+  const hasOk = await placesNow($).then(
+    places => places.hasOk,
+    () => false,
+  )
+  if (!hasOk || ticker !== undefined) return hasOk
+  ticker = $.clock.every(POLL_MS, () => void poll($).catch(() => undefined))
+  void poll($).catch(() => undefined)
+  void $.ui.open({ id: PANE, title: TITLE })
+  return true
+}
+
+async function boardNow($: EngineInterface): Promise<Board> {
+  const view = await read($, board)
+  if (view.path !== '') return view
+  const { root, hasOk } = await placesNow($)
+  return hasOk ? view : { ...view, path: okPathOf(root, STAGES_FILE) }
 }
 
 async function freePath($: EngineInterface, description: string, id: string) {
@@ -618,6 +640,15 @@ async function freePath($: EngineInterface, description: string, id: string) {
   const stamp = id === '' ? String(await $.clock.now()) : id
   for (let tries = 0; ; tries += 1) {
     const path = joinPath(folder, fileNameOf(description, tries === 0 ? stamp : `${stamp}${tries}`))
+    if (!(await $.fs.exists(path))) return path
+  }
+}
+
+async function reportPath($: EngineInterface, description: string) {
+  const { root, hasOk } = await placesNow($)
+  if (!hasOk) return undefined
+  for (let tries = 0; ; tries += 1) {
+    const path = okPathOf(root, REPORTS_FOLDER, reportNameOf(description, tries))
     if (!(await $.fs.exists(path))) return path
   }
 }
@@ -680,6 +711,7 @@ async function markEnd($: EngineInterface, agentId: string, e: TurnCompleteInput
 }
 
 async function writeStats($: EngineInterface, agentId: string, text: string, e: TurnCompleteInput) {
+  const calls = toolCalls.get(agentId)
   const { root, hasOk } = await placesNow($)
   if (!hasOk) return
   const line = statsLineOf({
@@ -690,6 +722,7 @@ async function writeStats($: EngineInterface, agentId: string, text: string, e: 
     reason: e.reason,
     resumes: (await read($, resumes))[agentId] ?? 0,
     usage: e.usage,
+    toolCalls: calls,
   })
   await appendStats($, okPathOf(root, STATS_FILE), line)
 }

@@ -32,9 +32,14 @@ Copy these plugin files word for word, with one `cp` command each. Make the fold
 - `{{plugin}}/templates/RULES.md` to `.ok/RULES.md`
 - `{{plugin}}/templates/gitignore` to `.ok/.gitignore`
 - `{{plugin}}/tools/agent_stats.py` to `.ok/tools/agent_stats.py`
+- `{{plugin}}/tools/mark.py` to `.ok/tools/mark.py`
+- `{{plugin}}/templates/journal.md` to `.ok/journal.md`
+- `{{plugin}}/templates/briefs` to `.ok/briefs` (`cp -r`): the 4 general brief templates
+
+Make the empty folder `.ok/reports/`. Workers write their reports there.
 
 Write these files from the templates in `{{plugin}}/templates/`. Fill each `<...>` part, or remove it.
-- `.ok/WORKER.md` from `WORKER.md`: the project intro, what to read and when, the project rules that every worker needs, and the tools table. Keep the other rules and the report format.
+- `.ok/WORKER.md` from `WORKER.md`: the project intro, what to read and when, the project rules that every worker needs, and the tools table. Keep the other rules, the report section and the budget section.
 - `.ok/HANDOFF.md` from `HANDOFF.md`.
 - `.ok/stages.md` from `stages.md`, with the plan of step 4.
 
@@ -49,7 +54,7 @@ Rules for these files:
 ## 4. Plan the first work
 - Devise the first stages and tasks, and write them into `.ok/stages.md`.
 - When the user's doc has clear parts (milestones, phases, a feature list), take the stages from those parts, in their order. Else plan the stages yourself from the idea and the project.
-- In an established project, stage 1 is the work that the user asked for. Plan no stage for core systems or tools, because the project has them. When that work needs a tool that is missing (for example a check script with a clear last line), the tool is one task of stage 1. When the user named no work, plan no stage: `.ok/stages.md` holds its title and one line that says no work is planned yet.
+- In an established project, stage 1 is the work that the user asked for. Plan no stage for core systems or tools, because the project has them. When that work needs a tool that is missing (for example a check script with a clear last line), the tool is one task of stage 1. When the user named no work, plan no stage: `.ok/stages.md` holds only its title.
 - In a new project, the first stages follow the user's answer about the first focus. With "Core systems and tools first", stage 1 (and stage 2 if needed) builds the scaffold and the minimum core: the build and run script, headless tests, the check script, the tool connections, and the smallest version of the project that runs from start to end, with one test that proves it. Each tool goes into `.ok/tools/` and into the tools tables. The stages after it go in the direction the user gave, or in the direction you choose when the user left it to you.
 - Stage 1 is small and ready to start. Each of its tasks has a clear goal and done criteria that one worker can reach. Later stages can be rough.
 - Name stages `S<number>` and tasks `T<stage>.<number>`. Mark every task `[ ]`, or `[u]` when it is a task of the user that is not due yet.
@@ -66,6 +71,6 @@ The user will usually clear this session and type `/ok-continue`. The next sessi
 Report as RULES.md says: very short, in 3 parts, in ASD-STE100 and ELI5.
 - **Done**: at most 3 lines. For example: `.ok/` is set up, the number of stages planned, what moved from an older setup and what was dropped.
 - **Now**: nothing runs, and you are ready to start the first task (name it). Say that the Stages tab of the Okay pane now shows `.ok/stages.md`.
-- **Needs your input**: the go to start (or the work to do, when no work is planned yet), and only the open questions that block stage 1. If workers must ask for approval to edit files inside the project, add one line: the user can allow `Edit(.ok/progress/**)` in the project's `.claude/settings.local.json`. Do not edit a settings file yourself.
+- **Needs your input**: the go to start (or the work to do, when no work is planned yet), and only the open questions that block stage 1. If workers must ask for approval to edit files inside the project, add one line: the user can allow `Edit(.ok/progress/**)` and `Write(.ok/reports/**)` in the project's `.claude/settings.local.json`. Do not edit a settings file yourself.
 
 Then stop and wait for the user's go. When the user says go, start the first task as RULES.md says.

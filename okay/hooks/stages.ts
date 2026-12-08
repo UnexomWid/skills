@@ -10,7 +10,7 @@ const STAGE_ID = /^(S\d+) (.+)$/
 const MARKS: Record<string, Mark> = { x: 'done', X: 'done', '>': 'working', '!': 'blocked', U: 'user', u: 'later' }
 
 export function parseStages(text: string): Plan {
-  const plan: Plan = { title: '', notes: [], stages: [] }
+  const plan: Plan = { title: '', stages: [] }
   let stage: Stage | undefined
 
   for (const line of text.split(/\r?\n/)) {
@@ -37,9 +37,7 @@ export function parseStages(text: string): Plan {
       continue
     }
 
-    const note = heading ? (heading[2] ?? '') : line.trim()
-    if (stage) stage.notes.push(note)
-    else plan.notes.push(note)
+    if (stage) stage.notes.push(heading ? (heading[2] ?? '') : line.trim())
   }
 
   return plan

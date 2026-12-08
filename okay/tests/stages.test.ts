@@ -78,13 +78,12 @@ test('an unknown or empty mark counts as next and does not drop the task', () =>
   expect(plan.stages[0]?.tasks.map(task => task.mark)).toEqual(['next', 'next', 'next'])
 })
 
-test('a task before the first stage goes into a stage with no name, and text there is a plan note, not a stage', () => {
+test('a task before the first stage goes into a stage with no name, and text before it is dropped', () => {
   const withTask = parseStages('# P\nAbout this plan.\n- [ ] early\n## S1\n- [x] late\n')
-  const noTask = parseStages('# P\nAbout this plan.\n## S1\n- [x] late\n')
+  const noTask = parseStages('# P\nThe numbers rise by 1.\n### Rule\n## S1\n- [x] late\n')
 
-  expect(withTask.notes).toEqual(['About this plan.'])
-  expect(withTask.stages.map(stage => [stage.name, stage.tasks.length])).toEqual([['', 1], ['S1', 1]])
-  expect(noTask.stages.map(stage => stage.name)).toEqual(['S1'])
+  expect(withTask.stages.map(stage => [stage.name, stage.notes, stage.tasks.length])).toEqual([['', [], 1], ['S1', [], 1]])
+  expect(noTask).toEqual({ title: 'P', stages: [{ name: 'S1', notes: [], tasks: [{ text: 'late', mark: 'done', link: '' }] }] })
 })
 
 test('lines in any order: a stage line after tasks starts a new stage and a late title still counts', () => {
@@ -114,7 +113,7 @@ test('the @ part is cut from the task text and an @ inside a word is no link', (
 })
 
 test('an empty file and a file of blank lines give no stages', () => {
-  expect(parseStages('')).toEqual({ title: '', notes: [], stages: [] })
+  expect(parseStages('')).toEqual({ title: '', stages: [] })
   expect(parseStages('\n  \r\n\n').stages).toEqual([])
 })
 

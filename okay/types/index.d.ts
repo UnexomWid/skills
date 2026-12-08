@@ -24,7 +24,7 @@ export type Task = { text: string; mark: Mark; link: string }
 
 export type Stage = { name: string; notes: string[]; tasks: Task[] }
 
-export type Plan = { title: string; notes: string[]; stages: Stage[] }
+export type Plan = { title: string; stages: Stage[] }
 
 export type Board = { path: string; hasOk: boolean; isFound: boolean; plan: Plan }
 

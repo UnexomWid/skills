@@ -28,6 +28,7 @@ export type StatsLine = {
   resumes: number
   modelId?: string
   tokens?: Tokens
+  toolCalls?: number
 }
 
 export type Ending = {
@@ -38,6 +39,7 @@ export type Ending = {
   reason: TurnCompleteReason
   resumes: number
   usage: TurnUsage | undefined
+  toolCalls?: number | undefined
 }
 
 export function okPathOf(root: string, ...parts: string[]): string {
@@ -73,6 +75,7 @@ export function statsLineOf(ending: Ending): StatsLine {
             cacheWrite: usage.cache_creation_input_tokens,
           },
         }),
+    ...(ending.toolCalls === undefined ? {} : { toolCalls: ending.toolCalls }),
   }
 }
 

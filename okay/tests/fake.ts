@@ -2,7 +2,6 @@ import type { On, RenderElement } from 'claude-code'
 
 export const ROOT = '/repo'
 export const SCRATCH = '/scratch'
-export const DEFAULT_FOLDER = `${SCRATCH}/progress`
 export const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 export const MINUTE = 60 * 1000
 
@@ -42,6 +41,7 @@ export type Disk = {
   submitted: { text: string; asUser: boolean }[]
   startedAt: number
   writes: string[]
+  looks: string[]
 }
 
 export type Card = { name: string; lines: string[]; colors: Record<string, string | undefined>; bar: string | undefined }
@@ -72,6 +72,7 @@ export function diskOf(files: Record<string, File>, store: Record<string, unknow
     submitted: [],
     startedAt: 0,
     writes: [],
+    looks: [],
   }
 }
 
@@ -83,7 +84,6 @@ export function withOk(disk: Disk): Disk {
 
 export function withoutOk(disk: Disk): Disk {
   disk.dirs.delete(OK)
-  disk.folder = DEFAULT_FOLDER
   return disk
 }
 
@@ -123,6 +123,7 @@ export function fakeEngine(on: On, disk: Disk) {
     return { value: undefined }
   })
   on('fs.list', (_, e) => {
+    disk.looks.push(plainPath(e.path))
     const isFolder = slashed(e.path).endsWith(disk.folder)
     if (disk.isMissing || !isFolder) throw new Error(`fs.list ${e.path} failed: ENOENT`)
     return {
@@ -158,6 +159,7 @@ export function fakeEngine(on: On, disk: Disk) {
   })
   on('fs.exists', (_, e) => ({ value: fileAt(e.path) !== undefined || disk.dirs.has(plainPath(e.path)) }))
   on('fs.stat', (_, e) => {
+    disk.looks.push(plainPath(e.path))
     const file = fileAt(e.path)
     if (!file) throw new Error(`fs.stat ${e.path} failed: ENOENT`)
     return { value: { kind: 'file' as const, size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } }

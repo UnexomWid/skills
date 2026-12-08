@@ -279,6 +279,23 @@ def show_totals(all_stats, root):
         states = Counter(line.get("state", "?") for line in lines)
         resumed = sum(1 for line in lines if line.get("resumes", 0) > 0)
         print(f"stats.jsonl: {len(lines)} lines, " + ", ".join(f"{state} {count}" for state, count in states.most_common()) + f", resumed runs {resumed}")
+        counted = [line for line in lines if isinstance(line.get("toolCalls"), int)]
+        if counted:
+            calls = sum(line["toolCalls"] for line in counted)
+            print(f"  tool calls: {calls} in {len(counted)} runs, avg={calls / len(counted):.0f}; most:")
+            for line in sorted(counted, key=lambda one: -one["toolCalls"])[:TOP]:
+                print(f"    {stats_line_text(line)}")
+
+
+def stats_line_text(line):
+    end = str(line.get("end", ""))[:16].replace("T", " ")
+    parts = [line.get("title") or line.get("agent", "?"), f"end={end}"]
+    if isinstance(line.get("toolCalls"), int):
+        parts.append(f"tool_calls={line['toolCalls']}")
+    tokens = line.get("tokens")
+    if isinstance(tokens, dict):
+        parts.append(f"tokens in={tokens.get('input', 0)} out={tokens.get('output', 0)} cache_read={tokens.get('cacheRead', 0)} cache_write={tokens.get('cacheWrite', 0)}")
+    return " ".join(str(part) for part in parts)
 
 
 def main():
@@ -305,8 +322,12 @@ def main():
     if args.totals:
         show_totals(all_stats, root)
         return
+    lines = stats_lines(root)
     for stats in all_stats:
         show(stats)
+        for line in lines:
+            if line.get("agent") and line.get("agent") == stats["name"] and ("toolCalls" in line or "tokens" in line):
+                print(f"  stats line: {stats_line_text(line)}")
 
 
 main()

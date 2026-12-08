@@ -189,21 +189,6 @@ test('in a project with .ok a spawn writes its progress file to .ok/progress and
   await ui.unmount()
 })
 
-test('with no .ok folder a spawn writes its progress file to the scratchpad and the pane shows it', async ($, on) => {
-  const disk = withoutOk(diskOf({}))
-  const prompts = spawner(on)
-  await start($, on, disk)
-
-  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.1 Login form' }))
-
-  expect(disk.files.size).toBe(1)
-  expect(slashed(prompts[0] ?? '')).toContain('/scratch/progress/t1-1-login-form-')
-  await $.command.run({ ...RUN, command: 'ok-workers', args: '' })
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(cardsOf(await ui.drawn()).map(card => card.lines[1])).toEqual(['T1.1 Login form'])
-  await ui.unmount()
-})
-
 test('the old progress folder setting changes nothing', async ($, on) => {
   const disk = withOk(diskOf({}))
   disk.env.AGENT_PROGRESS_DIR = 'notes/progress'
@@ -233,18 +218,6 @@ test('progress files last written before this session started are not shown, and
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
   expect(cardsOf(await ui.drawn()).map(card => card.lines[1])).toEqual(['New worker'])
   await ui.unmount()
-})
-
-test('with no .ok folder a finished worker writes no stats line', async ($, on) => {
-  const disk = withoutOk(diskOf({}))
-  spawner(on)
-  await start($, on, disk)
-  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.1 Login form' }))
-
-  await $.turn.complete({ ...END, agentId: 'a1', reason: 'answer', usage: USAGE })
-
-  expect(disk.writes.filter(path => path.includes('.ok'))).toEqual([])
-  expect(disk.files.size).toBe(1)
 })
 
 test('each finished worker appends one valid JSON stats line with its title, model, effort, times, steps, end state and tokens', async ($, on) => {
@@ -343,4 +316,56 @@ test('the end of the main loop and of an agent with no progress file write no st
   await $.turn.complete({ ...END, agentId: 'zz', reason: 'answer' })
 
   expect(statsOf(disk)).toEqual([])
+})
+
+test('each finished worker run counts its own tool calls in the stats line, and a resumed run counts from zero', async ($, on) => {
+  const disk = withOk(diskOf({}))
+  spawner(on)
+  on('tool.call', () => ({ result: {} }))
+  await start($, on, disk)
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.1 Login form' }))
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.2 Other' }))
+
+  await $.tool.call({ tool: 'Read', file_path: '/repo/a.txt', agentId: 'a1' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/b.txt', agentId: 'a1' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/c.txt', agentId: 'a2' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/d.txt' })
+  await $.turn.complete({ ...END, agentId: 'a1', reason: 'answer', usage: USAGE })
+  await $.turn.complete({ ...END, agentId: 'a2', reason: 'answer' })
+  await $.agent.spawn(spawnOf({ prompt: 'One more item.', description: 'T1.1 Login form', resume: { agentId: 'a1' } }))
+  await $.tool.call({ tool: 'Read', file_path: '/repo/e.txt', agentId: 'a1' })
+  await $.turn.complete({ ...END, agentId: 'a1', reason: 'answer' })
+
+  expect(statsOf(disk).map(line => [line.agent, line.toolCalls, line.tokens?.output])).toEqual([
+    ['a1', 2, 200],
+    ['a2', 1, undefined],
+    ['a1', 1, undefined],
+  ])
+})
+
+test('a worker run with no tool call writes no toolCalls field', async ($, on) => {
+  const disk = withOk(diskOf({}))
+  spawner(on)
+  await start($, on, disk)
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.1 Login form' }))
+
+  await $.turn.complete({ ...END, agentId: 'a1', reason: 'answer' })
+
+  expect(Object.keys(statsOf(disk)[0] ?? {})).not.toContain('toolCalls')
+})
+
+test('in a project with .ok each writing worker gets the path of its report file under .ok/reports, named by task id and title', async ($, on) => {
+  const disk = withOk(diskOf({}))
+  disk.elsewhere.set(`${OK}/reports/T1.2_review.md`, { text: 'old', mtimeMs: 1 })
+  const prompts = spawner(on)
+  await start($, on, disk)
+
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.1 Login form: first cut' }))
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'T1.2 Review' }))
+  await $.agent.spawn(spawnOf({ prompt: TASK, description: 'Look around', subagentType: 'Explore' }))
+
+  expect(slashed(prompts[0] ?? '')).toContain(`Write your full report to ${OK}/reports/T1.1_login_form_first_cut.md.`)
+  expect(prompts[0]).toContain('at most 8 lines')
+  expect(slashed(prompts[1] ?? '')).toContain(`${OK}/reports/T1.2_review_2.md`)
+  expect(prompts[2]).not.toContain('<report-file>')
 })

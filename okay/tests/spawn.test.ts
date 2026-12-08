@@ -10,6 +10,7 @@ import {
   isInjectOn,
   joinPath,
   readableModel,
+  reportNameOf,
   withModel,
   withNow,
 } from '../hooks/spawn'
@@ -54,13 +55,9 @@ test('file names are a short slug of the description and the call id', () => {
   expect(fileNameOf('a'.repeat(60), 'x1').length).toBeLessThan(50)
 })
 
-test('the folder is .ok/progress with an .ok folder, else the scratchpad, else the project', () => {
-  expect(folderOf('/repo', '/tmp/s', true)).toBe('/repo/.ok/progress')
-  expect(folderOf('/repo', undefined, true)).toBe('/repo/.ok/progress')
-  expect(folderOf('/repo', '/tmp/s', false)).toBe('/tmp/s/progress')
-  expect(folderOf('/repo', undefined, false)).toBe('/repo/.claude/progress')
-  expect(folderOf('C:\\repo', 'C:\\T\\s', false)).toBe('C:\\T\\s\\progress')
-  expect(folderOf('C:\\repo', 'C:\\T\\s', true)).toBe('C:\\repo\\.ok\\progress')
+test('the folder is always .ok/progress under the project root', () => {
+  expect(folderOf('/repo')).toBe('/repo/.ok/progress')
+  expect(folderOf('C:\\repo')).toBe('C:\\repo\\.ok\\progress')
   expect(joinPath('C:\\T\\progress\\', 'x.md')).toBe('C:\\T\\progress\\x.md')
 })
 
@@ -90,4 +87,21 @@ test('an agent end sets Now only when the agent did not finish it', () => {
   expect(endNow('# T\nNow: Done\n', 'aborted')).toBeUndefined()
   expect(endNow('# T\nNow: Blocked: x\n', 'answer')).toBeUndefined()
   expect(endNow('# T\n', 'answer')).toBe('Done')
+})
+
+test('the report file name is the task id and the short title, and a later try adds a number', () => {
+  expect(reportNameOf('T35.6 Okay plugin token rules')).toBe('T35.6_okay_plugin_token_rules.md')
+  expect(reportNameOf('T1.1 Login form', 1)).toBe('T1.1_login_form_2.md')
+  expect(reportNameOf('Look  around the repo')).toBe('look_around_the_repo.md')
+  expect(reportNameOf('T2.3 A very long title that goes on and on and on')).toBe('T2.3_a_very_long_title_that_goes_on.md')
+  expect(reportNameOf('!!!')).toBe('report.md')
+})
+
+test('the block names the report file before the progress file only when it has one', () => {
+  const block = blockOf('/s/progress/x-1.md', false, '/r/.ok/reports/T1.1_x.md')
+
+  expect(block).toContain('<report-file>\nWrite your full report to /r/.ok/reports/T1.1_x.md.')
+  expect(block).toContain('at most 8 lines')
+  expect(block.indexOf('<report-file>')).toBeLessThan(block.indexOf('<progress-file>'))
+  expect(blockOf('/s/progress/x-1.md', false)).not.toContain('report')
 })

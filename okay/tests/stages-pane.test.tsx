@@ -137,6 +137,20 @@ test('the timeline draws nothing above the stages, one node per stage, and each 
   }
 })
 
+test('text between the plan title and the first stage is never drawn, on every surface', async ($, on) => {
+  const note = 'The stages stand in the order of work. The numbers rise by 1 from top to bottom, with no gap.'
+  await start($, on, onStages({ 'stages.md': PLAN.replace('# Qualia plan\n', `# Qualia plan\n${note}\n### For agents\n`) }))
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await ui.find({ type: 'Text', text: /order of work|For agents/ })).toBeUndefined()
+    expect(outlineOf(stagesOf(await ui.drawn()))[0]).toBe('◆ S6 Stages board 1/2 | your turn ▾')
+    expect(outlineOf(stagesOf(await ui.drawn()))[1]).toBe('  The user wants it first.')
+    await ui.unmount()
+  }
+})
+
 test('on desktop, VS Code and mobile one thin line grows down the rail from each node to the next and stops at the last node', async ($, on) => {
   await start($, on, onStages({ 'stages.md': `${FOLDS}## S7 Later\n- [ ] d\n` }))
 

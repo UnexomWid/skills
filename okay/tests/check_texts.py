@@ -43,7 +43,11 @@ holds(
     "then writes its test and sees it pass", "never loosens",
     "about 200,000 tokens", "`.ok/stages.md`", "`S<number>`", "`T<stage>.<number>`",
     "- [u] T1.5", "- [U] T1.6", "Change `[u]` to `[U]` at the moment",
-    "## Start of a session", "Put nothing into Claude memory.", "write the new state into HANDOFF.md",
+    "## Start of a session", "Put nothing into Claude memory.", "Write HANDOFF.md whole only at the end of a stage",
+    "`.ok/journal.md`", "mark.py --empty-journal", "`.ok/briefs/<kind>.md`", "A brief is at most 12 lines",
+    "`.ok/reports/<task id>_<short name>.md`", "at most 8 lines", "budget of tool calls",
+    "in 1 answer, as parallel tool calls", "Do not answer a notice that changes nothing",
+    "Report only when you need the user's input", "`MARK_OK` or `MARK_FAILED <why>`",
     "**Done**: at most 3 lines", "**Now**: one line per running worker", "**Needs your input**: only what the user must do or decide, or \"Nothing\"",
     "counts of tests that passed", "`AskUserQuestion`", "recommended option first",
     "Write every report and every question to the user in ASD-STE100", "and ELI5",
@@ -51,8 +55,11 @@ holds(
     "After every 5 finished workers", "Do not read transcripts yourself",
     "\"Nothing stands out\" is a good answer", "When you do not agree, do nothing", "only for a finding that you acted on",
     "Search `.ok/scratch/` and `.ok/progress/` with an explicit path",
+    "## Get better", "with no request from the user", "**A start file grows**", "topic file that WORKER.md names",
+    "**A kind of task goes wrong again**", "Start a research worker", "at most 5 changes", "Undo a change that did not help",
 )
-for path in ["templates/RULES.md", "templates/WORKER.md", "templates/HANDOFF.md", "templates/stages.md", "prompts/ok-init.md", "prompts/ok-continue.md", "prompts/ok-rules.md"]:
+for path in ["templates/RULES.md", "templates/WORKER.md", "templates/HANDOFF.md", "templates/stages.md", "templates/journal.md",
+             "templates/briefs/review.md", "templates/briefs/design.md", "templates/briefs/build.md", "templates/briefs/research.md", "prompts/ok-init.md", "prompts/ok-continue.md", "prompts/ok-rules.md"]:
     lacks(path, r"\bUnity\b", r"C#", r"Qualia", r"\bagy\b", r"Antigravity", r"ding\.sh", r"\bcards\b")
 
 holds(
@@ -61,15 +68,31 @@ holds(
     "**Fix your own errors**", "**No extra files**", "`.ok/scratch/`", "**No heredocs for code**", "**Unverified claims**",
     "## Tools", "## Progress file", "`<progress-file>`",
     "`Result:`", "`Changes:`", "`Verify:`", "`Open risks:`", "`Time sinks:`",
+    "`<report-file>`", "`.ok/reports/<task id>_<short name>.md`", "at most 8 lines", "## Budget", "budget of tool calls",
 )
+holds("templates/journal.md", "# Journal:")
+mark_source = text("tools/mark.py")
+if f'JOURNAL_HEADER = "{text("templates/journal.md").strip()}"' not in mark_source:
+    failures.append("templates/journal.md: its header is not the JOURNAL_HEADER of tools/mark.py")
+for kind in ["review", "design", "build", "research"]:
+    brief = text(f"templates/briefs/{kind}.md")
+    if len(brief.splitlines()) > 25:
+        failures.append(f"templates/briefs/{kind}.md: {len(brief.splitlines())} lines, more than 25")
+    for part in ["## Read", "## Steps", "## Done when"]:
+        if part not in brief:
+            failures.append(f"templates/briefs/{kind}.md: misses {part!r}")
 holds(
     "templates/HANDOFF.md",
     "## Start checks", "## Where to find things", "## Project rules", "## Tools", "## Current State (<date>)",
     "No task has started yet", "**Next**: <the first task to start", "## Task notes", "## Stats findings",
     "## Parked findings", "## Open questions for the user", "agent_stats.py",
 )
-holds("templates/stages.md", "## S1 ", "## S2 ", "- [ ] T1.1", "- [u] T2.2", "[U] the user's turn now", "so the user sees at a glance what waits for them now")
-holds("templates/gitignore", "progress/", "scratch/", "stats.jsonl")
+holds("templates/stages.md", "## S1 ", "## S2 ", "- [ ] T1.1", "- [u] T2.2", "<one short note for the user, optional>")
+lacks("templates/stages.md", r"Remove these", r"Marks:", r"@<worker title>")
+holds("templates/RULES.md", "A rule or a note for agents goes into HANDOFF.md, never into the plan.")
+lacks("prompts/ok-init.md", r"one line that says no work is planned")
+holds("templates/gitignore", "progress/", "scratch/", "reports/", "stats.jsonl")
+lacks("templates/gitignore", r"journal")
 
 holds(
     "prompts/ok-init.md",
@@ -96,7 +119,7 @@ if text("prompts/ok-init.md").count("Do not offer \"Core systems and tools first
     failures.append("prompts/ok-init.md: both established cases must say: Do not offer \"Core systems and tools first\"")
 holds(
     "prompts/ok-continue.md",
-    "{{args}}", "If `.ok/HANDOFF.md` does not exist", "`/ok-init", "Read `.ok/RULES.md`, `.ok/HANDOFF.md` and `.ok/stages.md`, in this order",
+    "{{args}}", "If `.ok/HANDOFF.md` does not exist", "`/ok-init", "Read `.ok/RULES.md`, `.ok/HANDOFF.md`, `.ok/journal.md` and `.ok/stages.md`, in this order",
     "\"Start of a session\"", "start checks in HANDOFF.md", "Continue from HANDOFF.md \"Current State\"",
     "When no task has started yet", "the first stage and its tasks", "wait for the go", "already say to start, start the first task at once",
     "When the plan holds no task", "what the work is",
@@ -107,6 +130,13 @@ holds(
     "If the folder `.ok/` does not exist", "`/ok-init`", "`{{plugin}}/templates/RULES.md` to `.ok/RULES.md`",
     "`{{plugin}}/tools/agent_stats.py` to `.ok/tools/agent_stats.py`", "Do not touch `.ok/HANDOFF.md`",
     "at most 3 lines", "follow it from now on",
+    "`{{plugin}}/tools/mark.py` to `.ok/tools/mark.py`", "`{{plugin}}/templates/journal.md`", "`.ok/reports/`",
+    "`{{plugin}}/templates/briefs`", "\"Report\" and \"Budget\" sections",
+)
+holds(
+    "prompts/ok-init.md",
+    "`{{plugin}}/tools/mark.py` to `.ok/tools/mark.py`", "`{{plugin}}/templates/journal.md` to `.ok/journal.md`",
+    "`{{plugin}}/templates/briefs` to `.ok/briefs`", "`.ok/reports/`",
 )
 
 for path in ["prompts/ok-init.md", "prompts/ok-continue.md", "prompts/ok-rules.md"]:

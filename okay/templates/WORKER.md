@@ -31,9 +31,14 @@ Every worker reads this file first. The brief from the orchestrator gives the go
 The user watches all workers in the Okay pane. The Okay plugin adds a `<progress-file>` block to the end of your task. It names a file and its format. Follow it, and keep the file true and short. If your task has no such block, write no progress file.
 
 ## Report
-Your final message is short and has these lines, plus the lines your brief asks for.
+Write your full report to the file that the `<report-file>` block names: `.ok/reports/<task id>_<short name>.md`. With no such block, use that path with your task id and a short name. The report has these lines, plus the lines your brief asks for.
 - `Result:` DONE, NOT DONE or BLOCKED.
 - `Changes:` each file and what changed. Mark each change outside your owned files.
 - `Verify:` what you ran and its last line.
 - `Open risks:` what is still weak or not checked.
 - `Time sinks:` one line on what was slow or wasted.
+
+Your final message is at most 8 lines: the result, the verdict or the blocker, what the orchestrator must decide or do next, and the path of the report file. The orchestrator reads the file only when it needs a detail.
+
+## Budget
+Your brief gives a time limit and a budget of tool calls. Each tool call reads your whole context again, so plan the calls, and batch the reads and edits that do not depend on each other. When you reach the budget, stop, write the report and say what is left.

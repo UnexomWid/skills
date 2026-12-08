@@ -11,6 +11,9 @@
 | `.ok/RULES.md` | The generic way of work. The Okay plugin owns it. |
 | `.ok/WORKER.md` | What every worker reads first |
 | `.ok/stages.md` | The plan: every stage and task with its mark. The Okay pane shows it. |
+| `.ok/journal.md` | 1 line per task start, end or block since this file was last written. Read it after this file. |
+| `.ok/briefs/` | Brief templates, 1 per kind of task |
+| `.ok/reports/` | The full report of each worker |
 | `.ok/tools/` | Scripts that agents call |
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. |
 | <path> | <what it holds> |
@@ -21,6 +24,7 @@
 ## Tools
 | Tool | Command | Result |
 | :--- | :--- | :--- |
+| Set a mark | `python .ok/tools/mark.py <task id> <start\|done\|block\|todo\|user-due\|user-later> ["<new text>"] [--worker "<title>"] [--note "<note>"]` | Sets the mark in `.ok/stages.md` and adds a journal line. `--empty-journal` empties the journal. `MARK_OK ...` or `MARK_FAILED <why>` |
 | Agent cost report | `python .ok/tools/agent_stats.py [--totals] [agent id ...]` | About 5 lines per worker of the newest session. `--totals` prints the sums over all its workers. |
 | <name> | `<command>` | <its last line> |
 

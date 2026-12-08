@@ -1,5 +1,8 @@
+import { taskIdOf } from './stages'
+
 export const READ_ONLY_TYPES = ['Explore', 'Plan', 'claude-code-guide']
 export const OK_FOLDER = '.ok'
+export const REPORTS_FOLDER = 'reports'
 
 const ICON_LINE = /^\s*icon\s*:\s*(\S.*?)\s*$/im
 const NOW_LINE = /^\s*now\s*:.*$/im
@@ -7,9 +10,8 @@ const AGENT_LINE = /^\s*agent\s*:\s*(\S*)\s*$/im
 
 export type Head = { title: string; icon: string; model: string }
 
-export function folderOf(root: string, scratchpad: string | undefined, hasOk: boolean): string {
-  if (hasOk) return joinPath(root, OK_FOLDER, 'progress')
-  return scratchpad ? joinPath(scratchpad, 'progress') : joinPath(root, '.claude/progress')
+export function folderOf(root: string): string {
+  return joinPath(root, OK_FOLDER, 'progress')
 }
 
 export function joinPath(base: string, ...parts: string[]): string {
@@ -36,6 +38,19 @@ export function fileNameOf(description: string, id: string): string {
   return `${slug === '' ? 'agent' : slug}-${tail === '' ? '0' : tail}.md`
 }
 
+export function reportNameOf(description: string, tries = 0): string {
+  const { id, name } = taskIdOf(oneLine(description))
+  const words = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 30)
+    .replace(/_+$/, '')
+  const base = [id, words].filter(part => part !== '').join('_')
+  const tail = tries === 0 ? '' : `_${tries + 1}`
+  return `${base === '' ? 'report' : base}${tail}.md`
+}
+
 export function iconFromPrompt(prompt: string): string {
   return ICON_LINE.exec(prompt)?.[1] ?? ''
 }
@@ -54,9 +69,16 @@ export function headOf(head: Head): string {
   return `${lines.join('\n')}\n`
 }
 
-export function blockOf(path: string, needsIcon: boolean): string {
+export function blockOf(path: string, needsIcon: boolean, report?: string): string {
   return [
     '',
+    ...(report === undefined
+      ? []
+      : [
+          '<report-file>',
+          `Write your full report to ${report}. Your final message is at most 8 lines: the result, the verdict or the blocker, what the orchestrator must decide or do next, and that path.`,
+          '</report-file>',
+        ]),
     '<progress-file>',
     `The user watches your progress in ${path}. Its head is written. Read it, then keep it true with small edits:`,
     ...(needsIcon ? ['- Add `Icon: <one emoji for your task>` under the title.'] : []),
