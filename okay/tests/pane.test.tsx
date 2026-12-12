@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { On, RenderElement } from 'claude-code'
 
 import { WORKERS_0_4_1 } from './workers-0.4.1'
-import { MINUTE, PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, freshDiskOf, textOf } from './fake'
+import { MINUTE, PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, freshDiskOf, openCards, rowsOf, textOf, workerNames } from './fake'
 import type { Disk, Node } from './fake'
 
 const FULL = `# Login tests
@@ -47,6 +47,7 @@ test('a card shows icon, title, model, bar, Now and Slow, on every surface', asy
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    await openCards(ui)
     const [card] = cardsOf(await ui.drawn())
 
     expect(card?.lines).toEqual([
@@ -69,6 +70,7 @@ test('a card with no Icon, Model or Slow line shows the default icon, a plain ma
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    await openCards(ui)
     const [card] = cardsOf(await ui.drawn())
 
     expect(card?.lines).toEqual([surface === 'terminal' ? '•' : '⚙️', 'Plain worker', 'Steps 1/3', 'write the parser'])
@@ -82,6 +84,7 @@ test('an empty Slow line draws no Slow row', async ($, on) => {
   await start($, on, diskOf({ 'P.md': { text, mtimeMs: 1000 } }), 2000)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn())[0]?.lines).toEqual(['⚙️', 'Plain worker', 'Steps 1/3', 'write the parser'])
   await ui.unmount()
 })
@@ -98,6 +101,7 @@ test('bar colors follow the state: green running, blue done, red blocked, orange
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    await openCards(ui)
     const colors = Object.fromEntries(cardsOf(await ui.drawn()).map(card => [card.name, card.bar]))
 
     expect(colors).toEqual({ run: 'success', done: 'ide', blocked: 'error', stale: 'claude' })
@@ -115,6 +119,7 @@ test('the Now line of a done or blocked worker takes the state color and a stale
   await start($, on, disk, nowMs)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   const cards = Object.fromEntries(cardsOf(await ui.drawn()).map(card => [card.name, card]))
   expect(cards.done?.colors.Done).toBe('ide')
   expect(cards.blocked?.colors['Blocked: no network']).toBe('error')
@@ -142,17 +147,6 @@ function rootOf(tree: RenderElement): Node {
   return asNode(tree) ?? {}
 }
 
-function columnOf(tree: RenderElement): (Node | undefined)[] {
-  return (asNode(rootOf(tree).children?.[1])?.children ?? []).map(asNode)
-}
-
-function isDivider(node: Node | undefined, surface: string): boolean {
-  if (surface === 'terminal') return node?.type === 'Text' && node.props?.color === 'subtle' && /^─+$/.test(textOf(node))
-  const height = Number(node?.props?.height)
-  const margin = Number(node?.props?.marginY)
-  return node?.type === 'Box' && node.props?.backgroundColor === 'subtle' && height <= 0.1 && Math.abs(height + 2 * margin - 1) < 0.001
-}
-
 test('with no stored value the default is top alignment, and the switch flips to bottom and back', async ($, on) => {
   const nowMs = 60 * MINUTE
   const disk = freshDiskOf(ALIGN_FILES(nowMs), { tab: 'workers', hideWorkers: false })
@@ -161,7 +155,7 @@ test('with no stored value the default is top alignment, and the switch flips to
 
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    const names = async () => cardsOf(await ui.drawn()).map(card => card.name)
+    const names = async () => workerNames(await ui.drawn())
 
     expect(await names()).toEqual(TOP_ORDER)
     expect(await alignLabel(ui)).toBe('Align: top')
@@ -183,7 +177,7 @@ test('a stored bottom alignment from an earlier session still wins over the top 
   await start($, on, freshDiskOf(ALIGN_FILES(nowMs), { tab: 'workers', hideWorkers: false, align: 'bottom' }), nowMs)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(BOTTOM_ORDER)
+  expect(workerNames(await ui.drawn())).toEqual(BOTTOM_ORDER)
   expect(await alignLabel(ui)).toBe('Align: bottom')
   await ui.unmount()
 })
@@ -193,7 +187,7 @@ test('the stored alignment from an earlier session is used at start', async ($, 
   await start($, on, diskOf(ALIGN_FILES(nowMs), { align: 'top' }), nowMs)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(TOP_ORDER)
+  expect(workerNames(await ui.drawn())).toEqual(TOP_ORDER)
   expect(await alignLabel(ui)).toBe('Align: top')
   await ui.unmount()
 })
@@ -220,14 +214,16 @@ test('the align control is a quiet dim button with no fill, in the top row just 
   }
 })
 
-test('the Workers tab draws no summary line and no count of hidden workers', async ($, on) => {
+test('the Workers tab counts all agents including hidden ones without a separate hidden count', async ($, on) => {
   await start($, on, diskOf({ 'P.md': { text: BARE, mtimeMs: 1000 }, 'D.md': { text: DONE, mtimeMs: 1000 } }, { hideWorkers: true }), 2000)
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['P'])
+    expect(workerNames(await ui.drawn())).toEqual(['P'])
     expect(await ui.find({ type: 'Text', text: /workers?\b.*·|hidden/ })).toBeUndefined()
-    expect(asNode(rootOf(await ui.drawn()).children?.[1])?.children?.length).toBe(1)
+    expect(asNode(rootOf(await ui.drawn()).children?.[1])?.children?.length).toBe(3)
+    expect(textOf(await ui.drawn())).toContain('2 agents ●1 run ●1 done ●0 blocked')
+    expect(await ui.find({ type: 'Text', text: /^Main$/ })).toBeDefined()
     await ui.unmount()
   }
 })
@@ -258,6 +254,13 @@ test('top alignment and an inline pane do not fill the height', async ($, on) =>
   await inline.unmount()
 })
 
+function cardNodes(value: unknown): Node[] {
+  const node = asNode(value)
+  if (!node) return []
+  if (node.type === 'Box' && typeof node.props?.key === 'string') return [node]
+  return (node.children ?? []).flatMap(cardNodes)
+}
+
 const ICONS = ['🧪', '🖥️', '🎯', '🌐', '🔍', '⚙️', '']
 
 test('every icon sits in the same fixed left column that never wraps', async ($, on) => {
@@ -275,7 +278,8 @@ Now: x
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: 30 } })
-    const rows = columnOf(await ui.drawn()).filter(node => typeof node?.props?.key === 'string')
+    await openCards(ui)
+    const rows = cardNodes(await ui.drawn())
 
     expect(rows.length).toBe(ICONS.length)
     for (const row of rows) {
@@ -305,15 +309,16 @@ Slow: ${long}
 
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: 30 } })
+    await openCards(ui)
     const texts = await ui.findAll({ type: 'Text', text: new RegExp(`^${long}$`) })
 
-    expect(texts.length).toBe(4)
+    expect(texts.length).toBe(surface === 'terminal' ? 4 : 6)
     for (const one of texts) expect(one.props.wrap).toBe('truncate-end')
     await ui.unmount()
   }
 })
 
-test('a thin dim divider sits between cards and never above the first or below the last', async ($, on) => {
+test('one row per worker with no dividers or gaps in either alignment', async ($, on) => {
   const nowMs = 60 * MINUTE
   await start($, on, diskOf(ALIGN_FILES(nowMs)), nowMs)
 
@@ -321,23 +326,31 @@ test('a thin dim divider sits between cards and never above the first or below t
     const ui = await $.ui.mount({ ...PANE, surface })
     for (const align of ['Align: bottom', 'Align: top']) {
       expect(await alignLabel(ui)).toBe(align)
-      const column = columnOf(await ui.drawn())
-      const kinds = column.map(node => (isDivider(node, surface) ? 'line' : typeof node?.props?.key === 'string' ? 'card' : 'other'))
-
-      expect(kinds).toEqual(['card', 'line', 'card', 'line', 'card', 'line', 'card', 'line', 'card'])
-      expect(asNode(rootOf(await ui.drawn()).children?.[1])?.props?.gap).toBeUndefined()
+      const tree = await ui.drawn()
+      const column = asNode(rootOf(tree).children?.[1])
+      expect(column?.props?.gap).toBeUndefined()
+      expect(column?.children?.length).toBe(7)
+      expect(rowsOf(tree).length).toBe(5)
+      expect(cardsOf(tree)).toEqual([])
+      for (const branch of column?.children?.slice(2) ?? []) {
+        const parts = asNode(branch)?.children ?? []
+        expect(parts.length).toBe(1)
+        expect(asNode(parts[0])?.props?.height).toBe(1)
+      }
       await ui.press({ key: 'align' })
     }
     await ui.unmount()
   }
 })
 
-test('one card draws no divider', async ($, on) => {
+test('one worker draws one row below the counts', async ($, on) => {
   await start($, on, diskOf({ 'P.md': { text: BARE, mtimeMs: 1000 } }), 2000)
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(columnOf(await ui.drawn()).length).toBe(1)
+    const tree = await ui.drawn()
+    expect(asNode(rootOf(tree).children?.[1])?.children?.length).toBe(3)
+    expect(workerNames(tree)).toEqual(['P'])
     await ui.unmount()
   }
 })
@@ -346,7 +359,7 @@ test('a new file appears, a changed file updates and a deleted file goes away', 
   const disk = diskOf({ 'L1.md': { text: FULL, mtimeMs: 500 } })
   const clock = await start($, on, disk, 1000)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  const names = async () => cardsOf(await ui.drawn()).map(card => card.name)
+  const names = async () => workerNames(await ui.drawn())
   expect(await names()).toEqual(['L1'])
 
   disk.files.set('P.md', { text: BARE, mtimeMs: 900 })
@@ -359,6 +372,7 @@ test('a new file appears, a changed file updates and a deleted file goes away', 
 
   disk.files.set('P.md', { text: BARE.replace('- [ ] 2.', '- [x] 2.'), mtimeMs: 2000 })
   await clock.advance(1500)
+  await openCards(ui)
   expect(cardsOf(await ui.drawn())[0]?.lines).toContain('Steps 2/3')
   await ui.unmount()
 })
@@ -366,6 +380,7 @@ test('a new file appears, a changed file updates and a deleted file goes away', 
 test('a worker that has not changed for a long time turns stale', async ($, on) => {
   const clock = await start($, on, diskOf({ 'P.md': { text: BARE, mtimeMs: 0 } }), 0)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn())[0]?.bar).toBe('success')
 
   await clock.advance(16 * MINUTE)
@@ -383,12 +398,12 @@ test('an empty folder and a missing folder both show No workers', async ($, on) 
 
   disk.files.set('L1.md', { text: FULL, mtimeMs: 900 })
   await clock.advance(1500)
-  expect(cardsOf(await ui.drawn()).length).toBe(1)
+  expect(workerNames(await ui.drawn()).length).toBe(1)
 
   disk.isMissing = true
   await clock.advance(1500)
   expect((await ui.find({ type: 'Text', text: /^No workers$/ }))?.props.dimColor).toBe(true)
-  expect(cardsOf(await ui.drawn()).length).toBe(0)
+  expect(workerNames(await ui.drawn()).length).toBe(0)
   await ui.unmount()
 })
 
@@ -404,7 +419,7 @@ test('the workers command opens the Okay pane on its Workers tab', async ($, on)
   expect(answer.text).toBe('Okay pane opened on Workers.')
 })
 
-test('the Workers tab draws each card exactly as version 0.4.1 drew it, on every surface', async ($, on) => {
+test('the Workers tab draws each expanded card exactly as version 0.4.1 drew it, on every surface', async ($, on) => {
   const nowMs = 60 * MINUTE
   const disk = diskOf({
     'w.md': { text: '# Working one\nIcon: 🧪\nModel: Opus 5.5 · high\nNow: run it\nSlow: slow disk\n- [x] 1. a\n- [ ] 2. b\n- [ ] 3. c\n', mtimeMs: nowMs - MINUTE },
@@ -413,16 +428,11 @@ test('the Workers tab draws each card exactly as version 0.4.1 drew it, on every
     'd.md': { text: '# Done one\nIcon: 🎯\nModel: Sonnet\nNow: Done\n- [x] 1. a\n', mtimeMs: nowMs - 3 * MINUTE },
   })
   await start($, on, disk, nowMs)
-  const keyed = (value: unknown): Node[] => {
-    const node = asNode(value)
-    if (!node) return []
-    if (node.type === 'Box' && typeof node.props?.key === 'string') return [node]
-    return (node.children ?? []).flatMap(keyed)
-  }
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(keyed(await ui.drawn())).toEqual(WORKERS_0_4_1[surface] as unknown as Node[])
+    await openCards(ui)
+    expect(cardNodes(await ui.drawn())).toEqual(WORKERS_0_4_1[surface] as unknown as Node[])
     await ui.unmount()
   }
 })

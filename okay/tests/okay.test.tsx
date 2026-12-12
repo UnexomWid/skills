@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { AgentSpawnInput, On } from 'claude-code'
 
 import type { StatsLine } from '../hooks/okay'
-import { OK, OK_PROGRESS, PANE, ROOT, cardsOf, diskOf, fakeEngine, slashed, stagesOf, withOk, withoutOk } from './fake'
+import { OK, OK_PROGRESS, PANE, ROOT, cardsOf, diskOf, fakeEngine, openCards, slashed, stagesOf, withOk, withoutOk } from './fake'
 import type { Disk } from './fake'
 
 const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as const
@@ -185,6 +185,7 @@ test('in a project with .ok a spawn writes its progress file to .ok/progress and
   expect(slashed(prompts[0] ?? '')).toContain(`${OK_PROGRESS}/t1-1-login-form-`)
   await $.command.run({ ...RUN, command: 'ok-workers', args: '' })
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn()).map(card => card.lines[1])).toEqual(['T1.1 Login form'])
   await ui.unmount()
 })
@@ -216,6 +217,7 @@ test('progress files last written before this session started are not shown, and
   await start($, on, disk, START_MS + 1000)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn()).map(card => card.lines[1])).toEqual(['New worker'])
   await ui.unmount()
 })

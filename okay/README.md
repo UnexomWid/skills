@@ -41,13 +41,17 @@ Clear the session once in a while (like between stages, or at the end of the day
 
 Resume with `/ok-continue` any time you change sessions.
 
-## Commands
+## Where the plugin acts
+
+Okay acts only in a project with a `.ok/` folder at its root. In any other project it does nothing.
+
+## The commands
 
 | Command | What it does |
 | :--- | :--- |
 | `/ok-init <idea, text or doc paths>` | Sets up Okay in this project. Claude reads what you passed and the project, asks you 3 to 5 questions, writes `.ok/`, adds one line to `CLAUDE.md`, plans the first stages, and waits for your go. |
-| `/ok-continue [words]` | Starts a session. Claude reads `.ok/RULES.md`, `.ok/HANDOFF.md` and `.ok/stages.md` and continues from the handoff. With no setup, it runs `/ok-init`. |
-| `/ok-rules` | Replaces `.ok/RULES.md` and the Okay tools in `.ok/tools/` with this version of the plugin, and says in 3 lines what changed. It never touches `.ok/HANDOFF.md`. |
+| `/ok-continue [words]` | Starts a session. Claude reads `.ok/RULES.md`, `.ok/HANDOFF.md`, `.ok/journal.md` and `.ok/stages.md` and continues from the handoff and the journal. |
+| `/ok-rules` | Replaces `.ok/RULES.md` and the Okay tools in `.ok/tools/` with this version of the plugin, adds what the new rules need and the project lacks (the journal, the folders, the brief templates, the report section of WORKER.md), and says in a few lines what changed. It does not rewrite `.ok/HANDOFF.md`. |
 | `/ok-stages` | Opens the pane on the Stages tab. The stages file is always `.ok/stages.md`. Words after the command change nothing, and the answer says so. |
 | `/ok-workers` | Opens the pane on the Workers tab. |
 
@@ -74,12 +78,36 @@ Type `/ok-continue`. Add words to say more, for example `/ok-continue start T2.1
 | `.ok/HANDOFF.md` | This project only: what it is, where things are, project rules, tools, the current state. | the orchestrator | tracked |
 | `.ok/WORKER.md` | What every worker reads first. | the orchestrator | tracked |
 | `.ok/stages.md` | The plan. The Stages tab shows it. | the orchestrator | tracked |
-| `.ok/tools/` | Scripts that agents call. `agent_stats.py` comes from the plugin. | both | tracked |
+| `.ok/models.json` | Optional model names and colors for the Workers chart. | the project | tracked |
+| `.ok/journal.md` | One line per task start, end or block since the handoff was last written. `mark.py` writes it. | the orchestrator | tracked |
+| `.ok/briefs/` | Brief templates, one per kind of task. The plugin ships review, design, build and research. | the orchestrator | tracked |
+| `.ok/tools/` | Scripts that agents call. `agent_stats.py` and `mark.py` come from the plugin. | both | tracked |
 | `.ok/progress/` | Progress files of workers. | the plugin | ignored |
+| `.ok/reports/` | The full report of each worker. | workers | ignored |
 | `.ok/stats.jsonl` | One line per finished worker run. | the plugin | ignored |
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. | workers | ignored |
 
-`.ok/.gitignore` ignores the last 3. A search from the project root skips them, so search them with an explicit path.
+`.ok/.gitignore` ignores the last 4. A search from the project root skips them, so search them with an explicit path.
+
+## What changed in 0.7.2
+
+- In a project with no `.ok/` folder, Okay is silent. It adds no block to a worker prompt, writes no progress file, opens no pane and polls nothing. Each Okay command but `/ok-init` answers one line that names `/ok-init`.
+- Okay starts in the session when `/ok-init` makes `.ok/`, with no restart.
+- The progress files are always in `.ok/progress/`. The scratchpad and `.claude/progress/` are no longer used.
+
+## What changed in 0.7.1
+
+- The rules name what the orchestrator writes when a worker ends and nothing needs the user: 1 line of at most 8 words. In 0.7.0 it wrote a full report after each worker.
+
+## What changed in 0.7.0
+
+The orchestrator uses fewer tokens: each turn reads the whole context again, so the context and the turn count matter.
+
+- A worker writes its full report to `.ok/reports/<task id>_<short name>.md`. Its final message is at most 8 lines. The mod names the path at the worker's start.
+- A brief is at most 12 lines and names a template in `.ok/briefs/`.
+- `python .ok/tools/mark.py <task id> <mark>` sets a mark and adds one line to `.ok/journal.md`. HANDOFF.md is written whole only at the end of a stage or a session.
+- The orchestrator sends the next brief and the mark in one answer, and reports to the user less often.
+- A brief gives a budget of tool calls. Each stats line holds `toolCalls`.
 
 ## The Stages tab
 
@@ -115,7 +143,7 @@ Stages   Workers               Hide completed: on
 - Bold means "you must act now": only the name of a `[U]` task is bold. Worker titles in cards are bold too.
 - An open stage shows its notes and tasks in a box. A done stage is one line. The `▸` / `▾` at the end of a stage opens or closes it.
 - A task with an `@` link to a worker shows that worker's card live under the task. When the worker is done, the card shrinks to one small line: icon, steps and `Now:`.
-- With no `.ok/` folder, the tab says `No .ok/ folder in this project. Run /ok-init.` With the folder and no file, it says `No stages file at .ok/stages.md`. With no stages in the file, it says `No stages in <path>`.
+- In a pane that is open with no `.ok/` folder, the tab says `No .ok/ folder in this project. Run /ok-init.` With the folder and no file, it says `No stages file at .ok/stages.md`. With no stages in the file, it says `No stages in <path>`.
 - The pane reads the file on a 1.5 s poll, and again only when its time or size changes.
 - In the terminal, each line is cut at the edge, and an icon that a terminal may draw at another width (such as `⌨️`) shows as `•`.
 
@@ -134,7 +162,7 @@ One short note.
 ```
 
 - `# ` line: the title of the plan. The pane does not show it.
-- `## ` line: one stage. Other text under a stage is a note, drawn dim. Text before the first stage is a note of the plan.
+- `## ` line: one stage. Other text under a stage is a note for the user, drawn dim. The pane does not show text between the title and the first stage.
 - Task marks: `[x]` done, `[>]` in work, `[ ]` next, `[!]` blocked, `[u]` your task that is not due yet (empty diamond `◇`, plain), `[U]` your turn now (filled diamond `◆`, bold, and the stage says "your turn"). Any other mark counts as next. The orchestrator changes `[u]` to `[U]` at the moment the task is due.
 - ` @<worker title>` at the end of a task links it to the card with that title (the `description` of the Agent call). Case and outer spaces do not matter. With two such cards, the newest wins.
 - The state of a stage comes from its tasks: blocked if one is blocked, else your turn if one is `[U]`, else in work if one is `[>]`, else done if all are done, else next. A `[u]` task counts as next.
@@ -142,32 +170,57 @@ One short note.
 
 ## The Workers tab
 
-```
-Stages   Workers       Align: top   Hide completed: on
-🔍  Fix the login test
-    Opus 5.5 · high
-    Steps 3/7  ███████░░░░░░░░
-    rerun the failing test
-    server starts late, checking why
+```text
+◆ Main  Fable 5.2 · high
+  6 agents  ● 4 run  ● 1 done  ● 1 blocked
+├▶🔭 Telescope layout   Opus 5.5   ███░░░ 4/8
+│ ├▶💥 Attack on room 2 Robin 6.3  ███░░░ 3/6
+│ │ └▶🧪 Probe of the … Sonnet 5.5 ██░░░░ 1/3
+│ └▶💠 Second view      Wren 4     ███░░░ 2/4
+└▶🌿 Briar Walk fixes   Opus 5.5   ██░░░░ 2/7
 ```
 
-Each card shows the icon, the title (the `description` of the Agent call), the model, a bar with the ticked steps, the `Now:` line and, only while it exists, the orange `Slow:` line. Bar colors: green while the agent runs, blue when done, red when blocked, orange when the file has not changed for 15 minutes. `Align:` switches between Top (running cards on top, the default) and Bottom (running cards at the bottom, near the prompt).
+**Main** is the current session. Okay shows its model and the effort requested on the latest model step when the model matches. Before that step, or if it gives no effort, the model appears alone.
 
-The tab shows the workers of this session: a progress file last written before the session started is not shown. Click a tab name to switch. The pane keeps the tab, the `Align:` choice and each tab's `Hide completed` switch across sessions. `Hide completed` is on until you turn it off. It hides done stages and done tasks, or done cards.
+The counts include every worker with a progress file written since the session started, even when its row is hidden. **Hide completed** starts on. A done worker stays visible while any descendant is still running or blocked. Turn the switch off to see every worker.
+
+Each arrow points to a worker. Its children sit two columns farther right. If a branch gets too deep, `⋮ 3  Trace the timeout` above an arrow gives the parent's depth and title. Main is at depth 0.
+
+A row shows the icon, title, model and steps. It drops a leading ID such as `T47.21` or `S12`. The Stages tab keeps the full title. A long title ends in `…`. At 72 columns or more, the row also shows `Now:` after the steps.
+
+The terminal lays a row out in character cells, as above. VS Code, Desktop and the phone apps lay it out in boxes: the row fills the pane, the title takes all free room, and the model, effort letter, bar and steps stand in fixed cells at the right, in line on all rows. There the bar is a thin line in the state color.
+
+The bar is green while running, blue when done and red when blocked. Blocked step counts are red too. After 15 minutes without a change, a running worker's bar turns orange. It still counts under run.
+
+A row shows the effort as 1 colored letter after the model name: `L` low in yellow, `M` medium in orange, `H` high in the normal text color, `X` xhigh in red, `F` max in purple. An unknown effort shows no letter. Click a row to open its card below it. Outside the terminal, click the `▸` at the left of the icon. It turns to `▾` while the card is open. The card keeps the original title, model and effort, steps bar, `Now:` text and any orange `Slow:` line. Click the row again to close it. The pane remembers open cards through updates and tab switches.
+
+**Align** orders siblings and keeps each branch together. Top puts running workers first, newest first. Bottom reverses that order and seats the chart near the prompt. The pane remembers the selected tab, alignment and each tab's own Hide completed choice across sessions.
+
+### Naming a parent
+
+- When a worker calls Agent, Okay copies the spawn's `parentAgentId` into the child's progress file. Write nothing extra.
+- When a worker asks the main session to start a child, copy the requester's full `Agent:` value from its progress file. For `Agent: a1b2c3`, put `Parent: a1b2c3` on its own line in the **child's Agent prompt**. Okay writes the line into the child's file. A direct caller takes precedence.
+- An outside tool or a worker can write the same `Parent: a1b2c3` line in the **child's progress file** under `.ok/progress/`. Give the child its own unique `Agent:` value if it can have children. IDs are case sensitive. A missing or unknown parent puts the worker under Main.
+
+### Model names and colors
+
+Okay ships no model list. To set names and colors, make `.ok/models.json` in the project. It is a JSON list, and each entry is `[text to find, name to show, color]`. For example, `["my-model-id", "My model", "ide"]` shows **My model** in blue. The first case-insensitive substring match wins. Okay checks the model ID when available, otherwise the name on the `Model:` line, without the effort. An empty name keeps the short name and version.
+
+A color is a theme color such as `claude` (orange), `ide` (blue) or `success` (green), or a hex color. Only the name takes the color. Effort stays dim. A worker's effort comes from its `Model:` line or a matching model step. Missing or invalid settings and unmatched models leave the usual names uncolored. The pane picks up edits on its regular poll. The Stages tab keeps the original card text.
 
 ## What the mod does
 
-- **On each spawn**, it writes the head of a new progress file `<slug-of-description>-<id>.md`: title, `Icon:` (when the spawner gave one), `Model:` and `Now: Starting`. Then it adds a short block to the subagent's prompt. The block gives the file path and the rules.
-- **When a subagent ends**, it sets `Now: Done`, or `Now: Blocked: stopped` or `Now: Blocked: failed`, if the agent did not. In a project with `.ok/`, it then adds one line to `.ok/stats.jsonl`.
+- **On each spawn**, it writes the head of a new progress file `<slug-of-description>-<id>.md`: title, `Icon:` (when the spawner gave one), `Model:` and `Now: Starting`. Then it adds a short block to the subagent's prompt. The block gives the file path and the rules. A `<report-file>` block before it names `.ok/reports/<task id>_<short name>.md` (a free name: `_2` and up when it is taken).
+- **When a subagent ends**, it sets `Now: Done`, or `Now: Blocked: stopped` or `Now: Blocked: failed`, if the agent did not. It then adds one line to `.ok/stats.jsonl`.
 - **When a subagent is resumed** with more work (for example by `SendMessage`), it sets `Now: Resumed`, so the card shows work again.
 - Agents of the types `Explore`, `Plan` and `claude-code-guide` cannot write files. They get a card, but no block in their prompt.
 - Teammates and workflow agents are left alone.
 
 ## Where the progress files go
 
-In a project with a `.ok/` folder, the files go to `.ok/progress/`. Else they go to `<session scratchpad>/progress`, which subagents may write with no permission prompt. A session with no scratchpad uses `<project>/.claude/progress/`.
+The files go to `.ok/progress/`. A project with no `.ok/` folder gets no progress files.
 
-A folder inside the project needs a permission rule for edits there, or each worker edit of its progress file asks for your approval. For example, allow `Edit(.ok/progress/**)` in the project's `.claude/settings.local.json`.
+The folder needs a permission rule for edits there, or each worker edit of its progress file asks for your approval. For example, allow `Edit(.ok/progress/**)` and `Write(.ok/reports/**)` in the project's `.claude/settings.local.json`.
 
 No setting moves the folder. `"AGENT_PROGRESS_INJECT": "off"` in the `env` block of a settings file turns the injection off. The pane still shows the files of the folder.
 
@@ -195,12 +248,12 @@ Slow: server starts late, checking why
 Each line of `.ok/stats.jsonl` is one finished run of a worker:
 
 ```json
-{"title":"T1.1 Login form","agent":"a1","model":"Opus 5.5","effort":"high","start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:01:30.000Z","wallSeconds":90,"stepsDone":2,"stepsTotal":3,"state":"done","now":"Done","reason":"answer","resumes":0,"modelId":"claude-opus-5-5","tokens":{"input":10,"output":200,"cacheRead":3000,"cacheWrite":400}}
+{"title":"T1.1 Login form","agent":"a1","model":"Opus 5.5","effort":"high","start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:01:30.000Z","wallSeconds":90,"stepsDone":2,"stepsTotal":3,"state":"done","now":"Done","reason":"answer","resumes":0,"modelId":"claude-opus-5-5","tokens":{"input":10,"output":200,"cacheRead":3000,"cacheWrite":400},"toolCalls":42}
 ```
 
-A resumed worker adds one more line when it ends again, with `resumes` one higher. `wallSeconds` and `tokens` count that run alone. `tokens` and `modelId` are there when Claude Code reported usage for the run.
+A resumed worker adds one more line when it ends again, with `resumes` one higher. `wallSeconds`, `tokens` and `toolCalls` count that run alone. `tokens` and `modelId` are there when Claude Code reported usage for the run. `toolCalls` is there when the mod saw at least one tool call of the run: it counts the `tool.call` events of that agent, so a reload of the mod during a run loses the count so far.
 
-`python .ok/tools/agent_stats.py` reads the session transcripts and prints about 5 lines per worker of the newest session: wall time, tool wait, model time, tokens, time per tool, failed results, files edited 3 or more times. `--totals` prints the sums over all those workers instead: the tools with the most time, the failed results that repeat, the `Time sinks:` lines that workers wrote, and a count of the stats lines. `--all` reads every session of the project. Agent ids as arguments pick those workers.
+`python .ok/tools/agent_stats.py` reads the session transcripts and prints about 5 lines per worker of the newest session: wall time, tool wait, model time, tokens, time per tool, failed results, files edited 3 or more times. `--totals` prints the sums over all those workers instead: the tools with the most time, the failed results that repeat, the `Time sinks:` lines that workers wrote, a count of the stats lines, and the runs with the most tool calls (with end time and tokens) when the lines have `toolCalls`. `--all` reads every session of the project. Agent ids as arguments pick those workers.
 
 ## Install
 
@@ -214,7 +267,8 @@ Then run `/reload-plugins` (or start a new session). The pane needs Claude Code 
 
 - `claude plugin test` in this folder runs the mod's tests.
 - `python tests/check_texts.py` checks that the templates and prompts still hold their rules. Its last line is `TEXTS_OK` or `TEXTS_FAILED <count>`.
+- `python tests/check_mark.py` runs `tools/mark.py` on temp plan files. Its last line is `MARK_TESTS_OK` or `MARK_TESTS_FAILED <count>`.
 
 ## Cost
 
-The block adds about 700 characters (about 200 tokens) to each subagent prompt. The agent then reads its file once and makes a few small edits: roughly 1,000 to 3,000 tokens per subagent.
+The blocks add about 1,000 characters (about 280 tokens) to each subagent prompt. The agent then reads its file once and makes a few small edits: roughly 1,000 to 3,000 tokens per subagent.

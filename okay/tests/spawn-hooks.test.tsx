@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { AgentSpawnInput, On } from 'claude-code'
 
-import { PANE, ROOT, cardsOf, diskOf, fakeEngine, slashed } from './fake'
+import { PANE, ROOT, cardsOf, diskOf, fakeEngine, openCards, slashed } from './fake'
 import type { Disk } from './fake'
 
 const NL = String.fromCharCode(10)
@@ -126,6 +126,7 @@ test('the old folder setting moves neither the spawned files nor the pane', asyn
 
   await $.command.run(WORKERS)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn()).map(card => card.lines[1])).toEqual(['Fix the login test'])
   await ui.unmount()
 })
@@ -283,6 +284,7 @@ test('an old file with no Agent line still makes a whole card', async ($, on) =>
   await startAt($, on, disk)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   expect(cardsOf(await ui.drawn())[0]?.lines).toEqual(['🧪', 'Old format', 'Opus 5.5', 'Steps 1/2', 'working'])
   await ui.unmount()
 })
@@ -295,6 +297,7 @@ test('the Agent line in a new file never shows on its card', async ($, on) => {
   await $.command.run(WORKERS)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await openCards(ui)
   const [card] = cardsOf(await ui.drawn())
   expect(card?.lines.some(line => line.includes('a1'))).toBe(false)
   expect(card?.lines).toContain('Fix the login test')

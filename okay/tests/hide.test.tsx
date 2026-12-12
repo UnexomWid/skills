@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, freshDiskOf, outlineOf, stagesOf, textOf } from './fake'
+import { PANE, ROOT, SURFACES, diskOf, fakeEngine, freshDiskOf, outlineOf, stagesOf, textOf, workerNames } from './fake'
 import type { Disk } from './fake'
 
 const PLAN = `# Plan
@@ -46,7 +46,7 @@ const FILES = {
 
 const diskWith = (store: Record<string, unknown> = {}) => diskOf(FILES, store)
 
-test('with no stored choice each tab has a dim plain Hide completed toggle that says it is on, and done stages, tasks and cards are hidden', async ($, on) => {
+test('with no stored choice each tab has a dim plain Hide completed toggle that says it is on, and done stages, tasks and rows are hidden', async ($, on) => {
   const disk = freshDiskOf(FILES)
   await start($, on, disk)
 
@@ -62,7 +62,7 @@ test('with no stored choice each tab has a dim plain Hide completed toggle that 
         undefined,
       ])
       if (tab === 'stages') expect(outlineOf(stagesOf(await ui.drawn()))).toEqual(['◆ S3 Now 2/4 | your turn ▾', '  ◉ e', '  ◆ f', '○ S4 Next 0/1 ▾', '  ○ g'])
-      else expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['run'])
+      else expect(workerNames(await ui.drawn())).toEqual(['run'])
       await ui.press({ key: tab === 'stages' ? 'tab:workers' : 'tab:stages' })
     }
     await ui.unmount()
@@ -79,7 +79,7 @@ test('a stored off choice on each tab still wins over the on default', async ($,
     expect(stagesOf(await ui.drawn()).length).toBe(4)
     await ui.press({ key: 'tab:workers' })
     expect((await ui.find({ key: 'hide:workers' }))?.props.label).toBe('Hide completed: off')
-    expect(cardsOf(await ui.drawn()).length).toBe(3)
+    expect(workerNames(await ui.drawn()).length).toBe(3)
     await ui.press({ key: 'tab:stages' })
     await ui.unmount()
   }
@@ -128,7 +128,7 @@ test('hiding completed stages drops done stages and done tasks, with no hidden c
   }
 })
 
-test('hiding completed workers drops done cards with no hidden count and no summary line, and leaves the Stages toggle alone', async ($, on) => {
+test('hiding completed workers drops done rows, counts all agents, and leaves the Stages toggle alone', async ($, on) => {
   const disk = diskWith()
   await start($, on, disk)
 
@@ -136,9 +136,9 @@ test('hiding completed workers drops done cards with no hidden count and no summ
     const ui = await $.ui.mount({ ...PANE, surface })
     await ui.press({ key: 'hide:workers' })
 
-    expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['run'])
+    expect(workerNames(await ui.drawn())).toEqual(['run'])
     expect(await ui.find({ type: 'Text', text: /hidden/ })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: /\d+ workers?\b|working ·|· \d+ done/ })).toBeUndefined()
+    expect(textOf(await ui.drawn())).toContain('3 agents ●1 run ●2 done ●0 blocked')
     expect([disk.store.hideWorkers, disk.store.hideStages]).toEqual([true, false])
 
     await ui.press({ key: 'tab:stages' })
@@ -147,7 +147,7 @@ test('hiding completed workers drops done cards with no hidden count and no summ
     await ui.press({ key: 'tab:workers' })
 
     await ui.press({ key: 'hide:workers' })
-    expect(cardsOf(await ui.drawn()).length).toBe(3)
+    expect(workerNames(await ui.drawn()).length).toBe(3)
     await ui.unmount()
   }
 })
@@ -161,7 +161,7 @@ test('both hide choices survive the 1.5 s refresh and come back in a new session
   await clock.advance(1500)
   await clock.advance(1500)
 
-  expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['run'])
+  expect(workerNames(await ui.drawn())).toEqual(['run'])
   expect((await ui.find({ key: 'hide:workers' }))?.props.label).toBe('Hide completed: on')
   await ui.press({ key: 'tab:stages' })
   expect(stagesOf(await ui.drawn()).map(stage => stage.title)).toEqual(['S3 Now 2/4', 'S4 Next 0/1'])

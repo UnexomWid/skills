@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementTable, EngineInterface, Register, RenderSurface, Timer, TurnCompleteInput } from 'claude-code'
 
-import type { Align, Board, Mark, Stage, Tab, Task, Worker, WorkerState } from '../types'
+import type { Align, Board, Mark, RequestModel, Roster, Stage, Tab, Task, Worker, WorkerState } from '../types'
+import { chartOf, field, modelOf, rulesOf, titleOf } from './chart'
+import type { ChartCells, ChartRow } from './chart'
 import { argsOf, okPathOf, promptOf, STATS_FILE, statsLineOf, withLine } from './okay'
 import type { StatsLine } from './okay'
 import { asAlign, asTab, flip, inOrder, terminalIcon, toWorker } from './parse'
@@ -16,6 +18,7 @@ import {
   isInjectOn,
   joinPath,
   OK_FOLDER,
+  parentFromPrompt,
   READ_ONLY_TYPES,
   readableModel,
   reportNameOf,
@@ -49,7 +52,6 @@ const ORANGE = 'claude'
 const DEFAULT_ICON = '⚙️'
 const ICON_COLUMNS = 4
 const DIVIDER = 'subtle'
-const DIVIDER_LINES = 0.06
 const RESUMED = 'Resumed'
 const PURPLE = '#a371f7'
 const RAIL_COLUMNS = 2
@@ -62,18 +64,23 @@ const TABS: readonly Tab[] = ['stages', 'workers']
 const NO_OK = { text: `No ${OK_FOLDER} folder in this project. /ok-init makes one.` }
 // The terminal draws a Progress as its label line with a bar line under it.
 const TERMINAL_PROGRESS_ROWS = 2
+const ICON_CELLS = 2
+const BAR_ROWS = 0.25
+const EFFORT_COLOR: Record<string, string> = { L: 'warning', M: ORANGE, H: 'text', X: 'error', F: PURPLE }
 
-type CardLook = { wrap: 'truncate-end' | 'wrap'; iconColumns: number | undefined }
+type CardLook = { wrap: 'truncate-end' | 'wrap'; iconColumns: number | undefined; model?: ReturnType<typeof modelOf> }
 
 const WORKERS_LOOK: CardLook = { wrap: 'truncate-end', iconColumns: ICON_COLUMNS }
 
-const workers = atom({ plugin: 'okay', key: 'workers' } as const, [], { shape: 'workers-3' })
+const EMPTY_ROSTER: Roster = { list: [], session: { model: '', effort: '' }, rules: [] }
+const workers = atom({ plugin: 'okay', key: 'workers' } as const, EMPTY_ROSTER, { shape: 'workers-4' })
 const alignment = atom({ plugin: 'okay', key: 'align' } as const, 'top' as Align)
 const spawns = atom({ plugin: 'okay', key: 'spawns' } as const, {} as Record<string, string>)
 const resumes = atom({ plugin: 'okay', key: 'resumes' } as const, {} as Record<string, number>)
 const EMPTY_BOARD: Board = { path: '', hasOk: false, isFound: false, plan: { title: '', stages: [] } }
 const board = atom({ plugin: 'okay', key: 'board' } as const, EMPTY_BOARD, { shape: 'board-4' })
 const folds = atom({ plugin: 'okay', key: 'folds' } as const, {} as Record<string, boolean>)
+const openWorkers = atom({ plugin: 'okay', key: 'openWorkers' } as const, {} as Record<string, boolean>)
 const shownTab = atom({ plugin: 'okay', key: 'tab' } as const, 'stages' as Tab)
 const hideStages = atom({ plugin: 'okay', key: 'hideStages' } as const, true)
 const hideWorkers = atom({ plugin: 'okay', key: 'hideWorkers' } as const, true)
@@ -109,6 +116,7 @@ type Cached = { mtimeMs: number; size: number; text: string }
 
 const cache = new Map<string, Cached>()
 const efforts = new Map<string, string>()
+const requests = new Map<string, RequestModel>()
 const toolCalls = new Map<string, number>()
 let lastJson = ''
 let isPolling = false
@@ -118,6 +126,7 @@ let ticker: Timer | undefined
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    requests.clear()
     await $.command.register({
       name: 'ok-init',
       description: 'Set up Okay in this project: the .ok folder, its rules, the handoff and the first stages',
@@ -165,6 +174,11 @@ export const register: Register = on => {
     return e.args.trim() === '' ? opened : { text: `The stages file is always ${OK_FOLDER}/${STAGES_FILE}. ${opened.text}` }
   })
 
+  on('turn.step', async function* ($, e, next) {
+    requests.set(e.agentId ?? '', { model: e.model, effort: String(e.effort ?? '') })
+    return yield* next(e)
+  })
+
   on('tool.call', { tool: 'Agent' }, ($, e, next) => {
     if (e.tool === 'Agent' && e.effort !== undefined) efforts.set(e.tool_use_id, e.effort)
     return next(e)
@@ -192,9 +206,10 @@ export const register: Register = on => {
     if (!isTracked || !isInjectOn(await $.env.get('AGENT_PROGRESS_INJECT'))) return next(e)
 
     const icon = iconFromPrompt(e.prompt)
+    const parent = e.parentAgentId ?? parentFromPrompt(e.prompt)
     const guess = readableModel(e.model ?? (e.fork ? e.parentModel : undefined), effort)
     const path = await freePath($, e.description, callId)
-    await $.fs.write(path, headOf({ title: e.description, icon, model: guess }))
+    await $.fs.write(path, headOf({ title: e.description, icon, model: guess, parent }))
 
     const isReadOnly = READ_ONLY_TYPES.includes(e.subagentType)
     const report = isReadOnly ? undefined : await reportPath($, e.description)
@@ -242,8 +257,8 @@ export const register: Register = on => {
       </Box>
     )
 
+    const { list, session, rules } = await read($, workers)
     if (tab === 'stages') {
-      const list = await read($, workers)
       return (
         <Box flexDirection="column" gap={1}>
           {bar}
@@ -252,27 +267,13 @@ export const register: Register = on => {
       )
     }
 
-    const list = await read($, workers)
-
-    if (list.length === 0) {
-      return (
-        <Box flexDirection="column" gap={1}>
-          {bar}
-          <Text dimColor>No workers</Text>
-        </Box>
-      )
-    }
-
-    const shown = isHiding ? list.filter(worker => worker.state !== 'done') : list
+    const columns = e.props.bodyColumns
+    const { rows, modelWidth, cells } = chartOf(inOrder(list, align), isHiding, columns, rules)
+    const opened = await read($, openWorkers)
+    const root = modelOf('', rules, session)
     const isBottom = align === 'bottom'
     const room = e.surface === 'terminal' ? e.props.scroll.bodyRows : e.props.scroll.bodyRows - 1
     const isFilled = isBottom && e.props.placement === 'dock' && room > 0
-    const divider =
-      e.surface === 'terminal' ? (
-        <Text color={DIVIDER} wrap="clip">{'─'.repeat(e.props.bodyColumns)}</Text>
-      ) : (
-        <Box height={DIVIDER_LINES} marginY={(1 - DIVIDER_LINES) / 2} backgroundColor={DIVIDER} />
-      )
 
     return (
       <Box
@@ -283,10 +284,16 @@ export const register: Register = on => {
       >
         {bar}
         <Box flexDirection="column">
-          {inOrder(shown, align).flatMap((worker, index) => [
-            ...(index === 0 ? [] : [divider]),
-            cardOf(ui, e.surface, worker, WORKERS_LOOK, worker.name),
-          ])}
+          <Box flexDirection="row" flexWrap="nowrap" columnGap={2}>
+            <Box flexDirection="row" flexShrink={0} columnGap={1}>
+              <Text wrap="clip">◆</Text>
+              <Text bold wrap="clip">Main</Text>
+            </Box>
+            {root.name !== '' && <Box flexShrink={1} minWidth={0}>{modelLine(ui, root, 'truncate-end')}</Box>}
+          </Box>
+          {countsOf(ui, list, columns)}
+          {list.length === 0 && <Text dimColor>No workers</Text>}
+          {rows.map(row => branchOf($, ui, e.surface, row, modelWidth, cells, opened))}
         </Box>
       </Box>
     )
@@ -323,23 +330,37 @@ async function poll($: EngineInterface) {
     const isOfThisSession = (entry: (typeof entries)[number]) => entry.mtimeMs >= since
     const files = entries.filter(entry => isFile(entry) && isOfThisSession(entry) && entry.name.toLowerCase().endsWith('.md'))
     await pollStages($, root, hasOk)
+    const models = okPathOf(root, 'models.json')
+    const stat = hasOk ? await $.fs.stat(models).catch(() => undefined) : undefined
+    const settings = stat?.kind === 'file' ? await readCached($, models, stat.mtimeMs, stat.size) : undefined
+    const main = requests.get('')
+    const model = (await $.session.model().catch(() => undefined)) ?? main?.model ?? ''
+    const sameModel = main && readableModel(main.model, undefined) === readableModel(model, undefined)
+    const kept = (await read($, workers)).session
+    const keptEffort = !main && readableModel(kept.model, undefined) === readableModel(model, undefined) ? kept.effort : ''
+    const session = { model, effort: sameModel ? main.effort : keptEffort }
     const nowMs = await $.clock.now()
     const found: Worker[] = []
 
     for (const file of files) {
       const text = await readCached($, joinPath(folder, file.name), file.mtimeMs, file.size)
       if (text === undefined) continue
-      found.push(toWorker(file.name.replace(/\.md$/i, ''), text, file.mtimeMs, nowMs))
+      const worker = toWorker(file.name.replace(/\.md$/i, ''), text, file.mtimeMs, nowMs)
+      const request = worker.agent ? requests.get(worker.agent) : undefined
+      if (request) worker.request = request
+      found.push(worker)
     }
 
     for (const path of cache.keys()) {
+      if (path === models && settings !== undefined) continue
       if (!files.some(file => joinPath(folder, file.name) === path)) cache.delete(path)
     }
 
-    const json = JSON.stringify(found)
+    const roster = { list: found, session, rules: settings ? rulesOf(settings) : [] }
+    const json = JSON.stringify(roster)
     if (json === lastJson) return
     lastJson = json
-    await update($, workers, () => found)
+    await update($, workers, () => roster)
   } finally {
     isPolling = false
   }
@@ -496,6 +517,137 @@ function stageOf(
   )
 }
 
+function modelLine(ui: ElementTable, model: ReturnType<typeof modelOf>, wrap: CardLook['wrap']) {
+  const { Text } = ui
+  if (!model.color || !model.suffix) return <Text color={model.color ?? QUIET} wrap={wrap}>{model.name + model.suffix}</Text>
+  return (
+    <Text color={QUIET} wrap={wrap}>
+      <Text color={model.color}>{model.name}</Text>
+      {model.suffix}
+    </Text>
+  )
+}
+
+function countsOf(ui: ElementTable, list: readonly Worker[], columns: number) {
+  const { Text } = ui
+  const done = list.filter(worker => worker.state === 'done').length
+  const blocked = list.filter(worker => worker.state === 'blocked').length
+  const running = list.length - done - blocked
+  const gap = columns >= 46 ? '  ' : ' '
+  const space = columns >= 42 ? ' ' : ''
+  const total = columns < 39 ? String(list.length) : `${gap}${list.length} ${list.length === 1 ? 'agent' : 'agents'}`
+  return (
+    <Text mono wrap="clip">
+      {total}{gap}
+      <Text color={BAR_COLOR.working}>●</Text>{`${space}${running}${columns < 31 ? 'r' : ' run'}${gap}`}
+      <Text color={BAR_COLOR.done}>●</Text>{`${space}${done}${columns < 31 ? 'd' : ' done'}${gap}`}
+      <Text color={BAR_COLOR.blocked}>●</Text>{`${space}${blocked}${columns < 31 ? 'b' : ' blocked'}`}
+    </Text>
+  )
+}
+
+function branchOf(
+  $: EngineInterface,
+  ui: ElementTable,
+  surface: RenderSurface,
+  row: ChartRow,
+  modelWidth: number,
+  cells: ChartCells,
+  opened: Record<string, boolean>,
+) {
+  const { Box, Text, Button } = ui
+  const { worker, wire, model } = row
+  const key = `worker:${worker.name}`
+  const blocked = worker.state === 'blocked'
+  const toggle = () => update($, openWorkers, all => ({ ...all, [key]: !all[key] }))
+  const effortColor = EFFORT_COLOR[model.letter] ?? QUIET
+  const line = surface === 'terminal' ? (
+    <Box mono height={1}>
+      <Button key={key} plain onPress={toggle}>
+        <Text mono wrap="clip">
+          <Text color={QUIET}>{wire}</Text>
+          {field(iconOf(worker, surface), 2)}{' '}
+          <Text dimColor={worker.state === 'done'}>{row.title}</Text>{' '}
+          {modelWidth > 0 && <Text color={model.color ?? QUIET}>{row.modelName}</Text>}
+          {modelWidth > 0 && <Text color={effortColor}>{row.effort} </Text>}
+          <Text color={BAR_COLOR[worker.state]}>{row.filled}</Text>
+          <Text color={DIVIDER}>{row.empty}</Text>{' '}
+          <Text color={blocked ? BAR_COLOR.blocked : QUIET}>{row.steps}</Text>
+          {row.now !== '' && <Text dimColor>{`  ${row.now}`}</Text>}
+        </Text>
+      </Button>
+    </Box>
+  ) : (
+    <Box height={1} flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1}>
+      <Box mono flexDirection="row" flexShrink={0}>
+        {[...row.rails.map(active => (active ? '│ ' : '  ')), row.hasNext ? '├─' : '└─'].map(part => (
+          <Box width={RAIL_COLUMNS} flexShrink={0}>
+            <Text color={QUIET} wrap="clip">{part}</Text>
+          </Box>
+        ))}
+      </Box>
+      <Box flexShrink={0}>
+        <Button key={key} label={opened[key] ? '▾' : '▸'} plain dimColor onPress={toggle} />
+      </Box>
+      <Box width={ICON_CELLS} flexShrink={0}>
+        <Text wrap="clip">{iconOf(worker, surface)}</Text>
+      </Box>
+      <Box flexGrow={1} flexShrink={1} minWidth={0}>
+        <Text dimColor={worker.state === 'done'} wrap="truncate-end">{row.fullTitle}</Text>
+      </Box>
+      {cells.model > 0 && (
+        <Box width={cells.model} flexShrink={0}>
+          <Text color={model.color ?? QUIET} wrap="truncate-end">{model.name}</Text>
+        </Box>
+      )}
+      {cells.letter > 0 && (
+        <Box width={cells.letter} flexShrink={0}>
+          <Text color={effortColor} wrap="clip">{model.letter}</Text>
+        </Box>
+      )}
+      <Box width={cells.bar} height={BAR_ROWS} flexShrink={0} flexDirection="row" backgroundColor={DIVIDER}>
+        <Box width={cells.bar * row.fraction} height={BAR_ROWS} backgroundColor={BAR_COLOR[worker.state]} />
+      </Box>
+      <Box width={cells.steps} flexShrink={0}>
+        <Text tabular color={blocked ? BAR_COLOR.blocked : QUIET} wrap="clip">{row.fullSteps}</Text>
+      </Box>
+      {cells.now > 0 && (
+        <Box width={cells.now} flexShrink={0}>
+          <Text dimColor wrap="truncate-end">{row.fullNow}</Text>
+        </Box>
+      )}
+    </Box>
+  )
+  return (
+    <Box flexDirection="column">
+      {row.overflow && (
+        <Box marginLeft={wire.length - 2}>
+          <Text color={QUIET} wrap="truncate-end">{`⋮ ${row.depth - 1}  ${titleOf(row.parent!.title)}`}</Text>
+        </Box>
+      )}
+      {line}
+      {opened[key] && (
+        <Box flexDirection="row" flexWrap="nowrap">
+          <Box mono width={wire.length + 2} flexDirection="row" flexShrink={0}>
+            {[...row.rails, row.hasNext, row.hasChildren].map(active => (
+              <Box width={2} flexDirection="column">
+                {active && (surface === 'terminal' ? (
+                  Array.from({ length: cardRows(worker, model.name) }, () => <Text color={QUIET}>│</Text>)
+                ) : (
+                  <Box flexGrow={1} width={LINE_COLUMNS} backgroundColor={QUIET} />
+                ))}
+              </Box>
+            ))}
+          </Box>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            {cardOf(ui, surface, worker, { ...WORKERS_LOOK, model }, worker.name)}
+          </Box>
+        </Box>
+      )}
+    </Box>
+  )
+}
+
 function cardOf(ui: ElementTable, surface: RenderSurface, worker: Worker, look: CardLook, key?: string) {
   const { Box, Text, Progress } = ui
   return (
@@ -505,7 +657,8 @@ function cardOf(ui: ElementTable, surface: RenderSurface, worker: Worker, look: 
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
         <Text bold wrap={look.wrap}>{worker.title}</Text>
-        {worker.model !== '' && (
+        {look.model && look.model.name !== '' && modelLine(ui, look.model, look.wrap)}
+        {!look.model && worker.model !== '' && (
           <Text color="inactive" wrap={look.wrap}>{worker.model}</Text>
         )}
         {worker.total > 0 && (
@@ -541,9 +694,12 @@ function hasCard(worker: Worker): boolean {
 
 function terminalRowsUnder(worker: Worker | undefined): number {
   if (!worker) return 0
+  return hasCard(worker) ? cardRows(worker, worker.model) : 1 + Number(worker.slow !== '')
+}
+
+function cardRows(worker: Worker, name: string): number {
   const slow = worker.slow === '' ? 0 : 1
-  if (!hasCard(worker)) return 1 + slow
-  const model = worker.model === '' ? 0 : 1
+  const model = name === '' ? 0 : 1
   const steps = worker.total > 0 ? TERMINAL_PROGRESS_ROWS : 0
   return 1 + model + steps + 1 + slow
 }

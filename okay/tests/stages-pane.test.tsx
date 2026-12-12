@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On, RenderElement } from 'claude-code'
 
-import { MINUTE, PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, outlineOf, stagesOf, textOf } from './fake'
+import { MINUTE, PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, openCards, outlineOf, rowsOf, stagesOf, textOf, workerNames } from './fake'
 import type { Disk, File, Node, StageView } from './fake'
 
 const PLAN = `# Qualia plan
@@ -95,7 +95,7 @@ test('a missing stages file shows one dim line with the fixed place on the Stage
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: /stages file/i })).toBeUndefined()
-    expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['P'])
+    expect(workerNames(await ui.drawn())).toEqual(['P'])
 
     await ui.press({ key: 'tab:stages' })
     const line = await ui.find({ type: 'Text', text: /^No stages file/ })
@@ -536,7 +536,7 @@ test('on the terminal every timeline line is one row cut at its end, and the sta
   await ui.unmount()
 })
 
-test('the Workers tab draws the cards alone at the bottom of the pane, with no timeline, while a stages file exists', async ($, on) => {
+test('the Workers tab draws the chart at the bottom of the pane, with no timeline, while a stages file exists', async ($, on) => {
   const nowMs = 60 * MINUTE
   const disk = diskOf({
     'stages.md': { text: PLAN, mtimeMs: nowMs },
@@ -550,8 +550,9 @@ test('the Workers tab draws the cards alone at the bottom of the pane, with no t
   const root = asNode(await ui.drawn())
   const cards = asNode(root?.children?.[1])
 
-  expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['d1', 'r1', 'b1'])
-  expect(cards?.children?.filter(child => typeof asNode(child)?.props?.key === 'string').length).toBe(3)
+  expect(workerNames(await ui.drawn())).toEqual(['d1', 'r1', 'b1'])
+  expect(cards?.children?.length).toBe(5)
+  expect((await ui.findAll({ type: 'Text', text: /^[├└]─$/ })).length).toBe(3)
   expect(root?.props?.justifyContent).toBe('space-between')
   expect(stagesOf(root as RenderElement)).toEqual([])
   await ui.unmount()
@@ -574,6 +575,8 @@ test('on the terminal a worker icon that a terminal may draw narrower than the l
     expect(task?.card?.lines[0]).toBe(icon)
     expect(built?.under).toEqual([`${icon} 1/1 · Done`])
     await ui.press({ key: 'tab:workers' })
+    expect(rowsOf(await ui.drawn()).map(row => textOf(row).slice(2, 2 + icon.length))).toEqual([icon, icon])
+    await openCards(ui)
     expect(cardsOf(await ui.drawn()).map(card => card.lines[0])).toEqual([icon, icon])
     await ui.press({ key: 'tab:stages' })
     await ui.unmount()

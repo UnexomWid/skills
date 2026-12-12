@@ -230,6 +230,44 @@ export function readCard(name: string, node: Node): Card {
   return card
 }
 
+function workerButtonsOf(value: unknown): Node[] {
+  const node = asNode(value)
+  if (!node) return []
+  if (node.type === 'Button' && String(node.props?.key).startsWith('worker:')) return [node]
+  return (node.children ?? []).flatMap(workerButtonsOf)
+}
+
+export function rowsOf(value: unknown): Node[] {
+  const node = asNode(value)
+  if (!node) return []
+  if (node.type === 'Box' && node.props?.height === 1 && workerButtonsOf(node).length === 1) return [node]
+  return (node.children ?? []).flatMap(rowsOf)
+}
+
+export function rowButtonOf(row: Node): Node | undefined {
+  return workerButtonsOf(row)[0]
+}
+
+export function lineText(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  const node = asNode(value)
+  if (!node) return ''
+  if (node.type === 'Button' && (node.children ?? []).length === 0) return String(node.props?.label ?? '')
+  return (node.children ?? []).map(lineText).join('')
+}
+
+export function workerNames(tree: RenderElement): string[] {
+  return rowsOf(tree).map(row => String(rowButtonOf(row)?.props?.key).slice('worker:'.length))
+}
+
+export async function openCards(ui: { drawn(): Promise<RenderElement>; press(query: { key: string }): Promise<unknown> }) {
+  const tree = await ui.drawn()
+  const opened = cardsOf(tree).map(card => card.name)
+  for (const name of workerNames(tree)) {
+    if (!opened.includes(name)) await ui.press({ key: `worker:${name}` })
+  }
+}
+
 export function cardsOf(tree: RenderElement): Card[] {
   const cards: Card[] = []
   const visit = (value: unknown) => {

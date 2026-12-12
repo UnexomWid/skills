@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, freshDiskOf, stagesOf, textOf } from './fake'
+import { PANE, ROOT, SURFACES, asNode, cardsOf, diskOf, fakeEngine, freshDiskOf, stagesOf, textOf, workerNames } from './fake'
 import type { Disk } from './fake'
 
 const PLAN = `# Plan
@@ -97,7 +97,7 @@ test('a press on a tab switches between the cards and the timeline and stores th
     expect(disk.store.tab).toBe('stages')
 
     await ui.press({ key: 'tab:workers' })
-    expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['P'])
+    expect(workerNames(await ui.drawn())).toEqual(['P'])
     expect(stagesOf(await ui.drawn())).toEqual([])
     expect(disk.store.tab).toBe('workers')
     await ui.unmount()
@@ -141,7 +141,7 @@ test('the stages command opens the pane on the Stages tab and the workers comman
 
   const workers = await $.command.run({ ...COMMAND, command: 'ok-workers' })
   expect(workers.text).toBe('Okay pane opened on Workers.')
-  expect(cardsOf(await ui.drawn()).map(card => card.name)).toEqual(['P'])
+  expect(workerNames(await ui.drawn())).toEqual(['P'])
   expect(disk.store.tab).toBe('workers')
   expect(disk.titles.every(title => title === 'Okay')).toBe(true)
   await ui.unmount()

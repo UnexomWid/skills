@@ -4,6 +4,8 @@ export const STALE_MS = 15 * 60 * 1000
 
 export type Parsed = {
   title: string
+  agent: string
+  parent: string
   done: number
   total: number
   icon: string
@@ -14,6 +16,8 @@ export type Parsed = {
 
 const BOX = /^\s*[-*+]\s+\[([ xX])\]/
 const FIELDS = [
+  ['agent', /^\s*agent\s*:\s*(\S*)\s*$/i],
+  ['parent', /^\s*parent\s*:\s*(\S*)\s*$/i],
   ['icon', /^\s*icon\s*:\s*(.*)$/i],
   ['model', /^\s*model\s*:\s*(.*)$/i],
   ['now', /^\s*now\s*:\s*(.*)$/i],
@@ -23,7 +27,7 @@ const OLD_PROBLEMS = /^\s*(?:#+\s*)?problems\s*:?\s*$/i
 const BULLET_OR_BLANK = /^\s*(?:[-*+]\s.*|[-*+]?)$/
 
 export function parse(text: string, fallbackTitle: string): Parsed {
-  const parsed: Parsed = { title: '', done: 0, total: 0, icon: '', model: '', now: '', slow: '' }
+  const parsed: Parsed = { title: '', agent: '', parent: '', done: 0, total: 0, icon: '', model: '', now: '', slow: '' }
   const found = new Set<string>()
   let isInOldProblems = false
 
@@ -58,7 +62,7 @@ export function parse(text: string, fallbackTitle: string): Parsed {
   return parsed
 }
 
-function fieldOf(line: string): { key: 'icon' | 'model' | 'now' | 'slow'; value: string } | undefined {
+function fieldOf(line: string): { key: (typeof FIELDS)[number][0]; value: string } | undefined {
   for (const [key, pattern] of FIELDS) {
     const match = pattern.exec(line)
     if (match) return { key, value: (match[1] ?? '').trim() }

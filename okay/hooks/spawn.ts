@@ -8,7 +8,7 @@ const ICON_LINE = /^\s*icon\s*:\s*(\S.*?)\s*$/im
 const NOW_LINE = /^\s*now\s*:.*$/im
 const AGENT_LINE = /^\s*agent\s*:\s*(\S*)\s*$/im
 
-export type Head = { title: string; icon: string; model: string }
+export type Head = { title: string; icon: string; model: string; parent?: string }
 
 export function folderOf(root: string): string {
   return joinPath(root, OK_FOLDER, 'progress')
@@ -55,6 +55,10 @@ export function iconFromPrompt(prompt: string): string {
   return ICON_LINE.exec(prompt)?.[1] ?? ''
 }
 
+export function parentFromPrompt(prompt: string): string {
+  return /^[ \t]*parent[ \t]*:[ \t]*(\S+)[ \t]*\r?$/im.exec(prompt)?.[1] ?? ''
+}
+
 export function readableModel(model: string | undefined, effort: string | undefined): string {
   const name = nameOf(model ?? '')
   if (name === '') return ''
@@ -65,6 +69,7 @@ export function headOf(head: Head): string {
   const lines = [`# ${oneLine(head.title)}`]
   if (head.icon !== '') lines.push(`Icon: ${head.icon}`)
   if (head.model !== '') lines.push(`Model: ${head.model}`)
+  if (head.parent) lines.push(`Parent: ${head.parent}`)
   lines.push('Now: Starting')
   return `${lines.join('\n')}\n`
 }
