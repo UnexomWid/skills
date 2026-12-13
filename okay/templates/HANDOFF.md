@@ -31,7 +31,6 @@
 ## Current State (<date>)
 - **Setup**: <for example "Okay set up on <date>. No task has started yet.">
 - **Next**: <the first task to start, by id and name, for example "T1.1 Project skeleton".>
-- **Done**: <results, one per line>
 - **Partly done**: <what is started and where it stands>
 - **Missing**: <what the plan still needs>
 - **Known risks**: <what can break, one per line>

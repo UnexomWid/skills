@@ -43,7 +43,7 @@ holds(
     "then writes its test and sees it pass", "never loosens",
     "about 200,000 tokens", "`.ok/stages.md`", "`S<number>`", "`T<stage>.<number>`",
     "- [u] T1.5", "- [U] T1.6", "Change `[u]` to `[U]` at the moment",
-    "## Start of a session", "Put nothing into Claude memory.", "Write HANDOFF.md whole only at the end of a stage",
+    "## Start of a session", "Put nothing into Claude memory.", "must a later agent act on it", "what the user tried and liked", "Write HANDOFF.md whole only at the end of a stage",
     "`.ok/journal.md`", "mark.py --empty-journal", "`.ok/briefs/<kind>.md`", "A brief is at most 12 lines",
     "`.ok/reports/<task id>_<short name>.md`", "at most 8 lines", "budget of tool calls",
     "in 1 answer, as parallel tool calls", "Do not answer a notice that changes nothing",

@@ -89,6 +89,11 @@ Type `/ok-continue`. Add words to say more, for example `/ok-continue start T2.1
 
 `.ok/.gitignore` ignores the last 4. A search from the project root skips them, so search them with an explicit path.
 
+## What changed in 0.7.3
+
+- The prune rule of the handoff has a test for each line: must a later agent act on it, or does that agent do a wrong thing without it? If not, the line goes. In 0.7.2 the handoff kept lists of done work and of what the user liked.
+- The handoff template has no "Done" line under "Current State". The plan shows what is done.
+
 ## What changed in 0.7.2
 
 - In a project with no `.ok/` folder, Okay is silent. It adds no block to a worker prompt, writes no progress file, opens no pane and polls nothing. Each Okay command but `/ok-init` answers one line that names `/ok-init`.

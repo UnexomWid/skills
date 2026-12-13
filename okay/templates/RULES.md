@@ -1,4 +1,4 @@
-# Okay Rules 0.7.2
+# Okay Rules 0.7.3
 
 The Okay plugin owns this file, and `/ok-rules` replaces it with a newer version. Do not edit it. Project rules go into `.ok/HANDOFF.md`, and they win over this file.
 
@@ -76,7 +76,7 @@ The format of `.ok/stages.md`:
 - When a task starts, ends or blocks, `mark.py` adds 1 line to `.ok/journal.md`: the time, the task id, the mark, the result in a few words, and what a later agent must know (often only the report path).
 - Write HANDOFF.md whole only at the end of a stage, at the end of a session, or when the user says stop. Merge the journal lines into it, so a new session can continue with no other input. Then empty the journal with `mark.py --empty-journal`.
 - Write a lasting preference of the user about the way of work into HANDOFF.md, with the date. Write a settled choice about the product into the project's docs. Put nothing into Claude memory.
-- Prune each time: remove what is done, what the code, the docs or git already show, and what no agent needs any more. Write only what changes what an agent does, in 1 or 2 sentences.
+- Prune each time. The test for each line of HANDOFF.md, of its topic files and of the journal: must a later agent act on it, or does that agent do a wrong thing without it? If not, delete the line. This removes what is done and has no follow-up, what the plan, the code, the docs, a report or git already show, what the user tried and liked, what a session did, and the answer to a closed question. Write only what changes what an agent does, in 1 or 2 sentences.
 - At the end of each stage, clean `.ok/`: delete the files in `.ok/scratch/` and `.ok/reports/` that no open task, note or parked finding names. Move a fact that must stay into HANDOFF.md or the docs first.
 - Keep the tools in `.ok/tools/`. A tool that was not used for a long time stays, because a later stage can need it again. Delete a tool only when another tool replaced it or the thing it works on is gone from the project.
 
