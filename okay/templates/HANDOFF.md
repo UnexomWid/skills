@@ -10,13 +10,21 @@
 | :--- | :--- |
 | `.ok/RULES.md` | The generic way of work. The Okay plugin owns it. |
 | `.ok/WORKER.md` | What every worker reads first |
-| `.ok/stages.md` | The plan: every stage and task with its mark. The Okay pane shows it. |
+| `.ok/hosts/` | 1 file per lead host: how it starts, resumes and asks. The Okay plugin owns them. |
+| `.ok/providers/` | 1 JSON per provider of worker models, and the scripts of the outside ones. `/ok-rules` never overwrites them. |
+| `.ok/stages.md` | The plan: every stage and task with its mark. The user reads it. |
 | `.ok/journal.md` | 1 line per task start, end or block since this file was last written. Read it after this file. |
 | `.ok/briefs/` | Brief templates, 1 per kind of task |
 | `.ok/reports/` | The full report of each worker |
 | `.ok/tools/` | Scripts that agents call |
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. |
 | <path> | <what it holds> |
+
+## Workers
+<1 row per lead host. Each cell is a provider of `.ok/providers/`, one of its models and one of its efforts. `.ok/RULES.md` says when to use which.>
+| Lead host | Hard worker | Light worker |
+| :--- | :--- | :--- |
+| <host, for example `claude`> | <provider · model · effort, for example `claude · opus · high`> | <for example `claude · sonnet · medium`> |
 
 ## Project rules
 <One rule per line, each with its source and date, for example "- **Git**: never commit (user, 2026-12-01)." Rules from the init questions go here. A rule that is open goes under "Open questions for the user".>
@@ -45,4 +53,4 @@
 <Findings that wait until they bite, one line each.>
 
 ## Open questions for the user
-<One question per line, with the recommended answer in brackets. Ask each one with the question modal when its stage comes up.>
+<One question per line, with the recommended answer in brackets. Ask each one as the host file says when its stage comes up.>

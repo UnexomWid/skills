@@ -1,0 +1,8 @@
+{
+  "about": "OpenAI Codex CLI. A full agent in the project folder: reads and writes files and runs commands. Strong at code, reviews and long careful plans. Reads pictures. Good at audio: it hears a sound file as audio input. The project text goes to OpenAI.",
+  "icon": "🌠",
+  "script": "codex.sh",
+  "models": {
+    "gpt-6.3-astra": ["medium", "high"]
+  }
+}

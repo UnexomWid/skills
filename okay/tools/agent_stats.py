@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
+STATS_FILES = ("stats.jsonl", "stats_outside.jsonl")
 SCRIPT_RUNNERS = {"python", "python3", "py", "node", "bash", "sh", "pwsh", "powershell", "ruby", "perl", "deno", "bun"}
 SUBCOMMAND_RUNNERS = {"git", "npm", "pnpm", "yarn", "npx", "cargo", "dotnet", "go", "make", "docker", "gh", "uv", "pip", "claude", "mvn", "gradle"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -228,16 +229,17 @@ def show(stats):
 
 
 def stats_lines(root):
-    path = os.path.join(root, ".ok", "stats.jsonl")
-    if not os.path.isfile(path):
-        return []
     lines = []
-    with open(path, encoding="utf-8") as file:
-        for line in file:
-            try:
-                lines.append(json.loads(line))
-            except ValueError:
-                continue
+    for name in STATS_FILES:
+        path = os.path.join(root, ".ok", name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as file:
+            for line in file:
+                try:
+                    lines.append(json.loads(line))
+                except ValueError:
+                    continue
     return lines
 
 

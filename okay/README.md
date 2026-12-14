@@ -13,7 +13,8 @@ It's nice when things are okay.
 - Auto-monitors subagents: sees what takes the longest, proactively optimizes tools and flows continuously to **save time** and **tokens**
 - Live **status**: subagent progress, what is being done, what needs to be done, what needs your input
 - Clear text: speaks to you in **ASD-STE100 ELI5**
-- Decent token savings: sometimes uses Sonnets for simple tasks, yep that's about it
+- Decent token savings: sometimes uses a light worker for simple tasks, yep that's about it
+- More models if you want: hands tasks to other providers (Codex, Antigravity, ...) through their CLI
 
 # Quickstart
 
@@ -49,9 +50,9 @@ Okay acts only in a project with a `.ok/` folder at its root. In any other proje
 
 | Command | What it does |
 | :--- | :--- |
-| `/ok-init <idea, text or doc paths>` | Sets up Okay in this project. Claude reads what you passed and the project, asks you 3 to 5 questions, writes `.ok/`, adds one line to `CLAUDE.md`, plans the first stages, and waits for your go. |
-| `/ok-continue [words]` | Starts a session. Claude reads `.ok/RULES.md`, `.ok/HANDOFF.md`, `.ok/journal.md` and `.ok/stages.md` and continues from the handoff and the journal. |
-| `/ok-rules` | Replaces `.ok/RULES.md` and the Okay tools in `.ok/tools/` with this version of the plugin, adds what the new rules need and the project lacks (the journal, the folders, the brief templates, the report section of WORKER.md), and says in a few lines what changed. It does not rewrite `.ok/HANDOFF.md`. |
+| `/ok-init <idea, text or doc paths>` | Sets up Okay in this project. Claude reads what you passed and the project, asks you 3 to 5 questions and 2 about the workers (the hard and the light worker, and outside models), writes `.ok/`, adds one line to `CLAUDE.md`, plans the first stages, and waits for your go. |
+| `/ok-continue [words]` | Starts a session. Claude reads `.ok/RULES.md`, `.ok/HANDOFF.md`, `.ok/journal.md`, `.ok/stages.md` and the host file `.ok/hosts/claude.md` and continues from the handoff and the journal. |
+| `/ok-rules` | Replaces `.ok/RULES.md`, the host files in `.ok/hosts/` and the Okay tools in `.ok/tools/` with this version of the plugin, adds what the new rules need and the project lacks (the journal, the folders, the brief templates, the report section of WORKER.md, the provider JSON of the host, the "Workers" section of the handoff), and says in a few lines what changed. It does not rewrite `.ok/HANDOFF.md`, and it never overwrites a file in `.ok/providers/`. |
 | `/ok-stages` | Opens the pane on the Stages tab. The stages file is always `.ok/stages.md`. Words after the command change nothing, and the answer says so. |
 | `/ok-workers` | Opens the pane on the Workers tab. |
 
@@ -70,6 +71,18 @@ An older setup (for example an `Agents/` folder with a handoff) moves into `.ok/
 
 Type `/ok-continue`. Add words to say more, for example `/ok-continue start T2.1`. The handoff is the memory between sessions, so a cleared session loses nothing.
 
+## Workers and providers
+
+A worker is always a provider, a model and an effort. The rules name no model. They say "hard worker" (the default: important work, vague tasks, design, review) and "light worker" (tightly scoped work that someone can check). HANDOFF.md "Workers" names both for each host. `/ok-init` guesses them and asks you. On Claude the defaults are Opus at high and Sonnet at medium.
+
+- `.ok/providers/<name>.json`: 1 file per provider. It says what the provider is good at, its models and their efforts, and the script that starts its CLI. The orchestrator writes these files.
+- Own models as subagents, other providers as a CLI run. The main session starts a worker of its own host with its own worker tool (a subagent). It starts a worker of any other provider with the runner `python .ok/tools/run_provider.py run ...` (a CLI run).
+- The runner gives a CLI run a card in the pane, a time limit, and 1 line in `.ok/stats_outside.jsonl` when it ends. `run_provider.py check` asks each provider for 1 short answer.
+- `.ok/hosts/<host>.md`: how the main session starts, resumes and asks on that host (`claude.md`).
+- A new project starts with no outside provider. When you add one, the project text goes to that company.
+
+`docs/providers.md` gives the JSON format, the runner and the way to add a provider.
+
 ## The `.ok` folder
 
 | Path | Holds | Owner | Git |
@@ -81,13 +94,39 @@ Type `/ok-continue`. Add words to say more, for example `/ok-continue start T2.1
 | `.ok/models.json` | Optional model names and colors for the Workers chart. | the project | tracked |
 | `.ok/journal.md` | One line per task start, end or block since the handoff was last written. `mark.py` writes it. | the orchestrator | tracked |
 | `.ok/briefs/` | Brief templates, one per kind of task. The plugin ships review, design, build and research. | the orchestrator | tracked |
-| `.ok/tools/` | Scripts that agents call. `agent_stats.py` and `mark.py` come from the plugin. | both | tracked |
+| `.ok/tools/` | Scripts that agents call. `agent_stats.py`, `mark.py` and `run_provider.py` come from the plugin. | both | tracked |
+| `.ok/hosts/` | 1 host file per host: how to start, resume and ask there. | the plugin | tracked |
+| `.ok/providers/` | 1 JSON per provider, and the scripts that start their CLI. | the orchestrator | tracked |
 | `.ok/progress/` | Progress files of workers. | the plugin | ignored |
 | `.ok/reports/` | The full report of each worker. | workers | ignored |
 | `.ok/stats.jsonl` | One line per finished worker run. | the plugin | ignored |
+| `.ok/stats_outside.jsonl` | One line per finished CLI run. | the runner | ignored |
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. | workers | ignored |
 
-`.ok/.gitignore` ignores the last 4. A search from the project root skips them, so search them with an explicit path.
+`.ok/.gitignore` ignores the last 5. A search from the project root skips them, so search them with an explicit path.
+
+## What changed in 0.8.2
+
+- Okay runs only with Claude Code as the main session. Codex is no host: the skills, the installer, the Codex host file and `codex_stats.py` are gone.
+- `providers/claude.json` lists Fable. A Fable subagent starts only when the user asks for it in plain words, and then it must start.
+- The Codex example says that it is good at audio.
+- Codex stays an outside provider: a Claude main session starts it as a CLI run through `run_provider.py`.
+- `/ok-rules` deletes `.ok/hosts/codex.md` and `.ok/tools/codex_stats.py` of the project.
+
+## What changed in 0.8.1
+
+- Slim worker types on Claude: `ok-worker` has the file tools, the shell and the web. `ok-worker-mcp` has the same, and it loads an MCP tool with `ToolSearch`. `/ok-init` and `/ok-rules` copy both to `~/.claude/agents/`, and `.ok/hosts/claude.md` names them.
+- Why: a worker reads its start again in each call. In 1 project with 1 MCP server of about 50 tools, a `general-purpose` worker started with about 22,000 tokens, `ok-worker` with 9,700 and `ok-worker-mcp` with 10,600.
+- Give a worker type no `tools` list with `mcp__<server>__*` and no `ToolSearch`: each tool of the server then loads in full. That start was 52,000 tokens.
+- `/ok-rules` adds each line of the plugin's `gitignore` template that `.ok/.gitignore` lacks.
+
+## What changed in 0.8.0
+
+- The rules say "hard worker" and "light worker" and name no model. HANDOFF.md "Workers" names the provider, the model and the effort of each, per host.
+- Providers: `.ok/providers/` holds 1 JSON per provider. The runner `run_provider.py` starts a CLI run of an outside provider, keeps its card, and writes its line to `.ok/stats_outside.jsonl`.
+- Own models as subagents, other providers as a CLI run.
+- Host files: `.ok/hosts/claude.md` holds what is special to the host. The rules hold no host words.
+- A worker starts no worker. It asks the orchestrator.
 
 ## What changed in 0.7.3
 
@@ -256,6 +295,8 @@ Each line of `.ok/stats.jsonl` is one finished run of a worker:
 {"title":"T1.1 Login form","agent":"a1","model":"Opus 5.5","effort":"high","start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:01:30.000Z","wallSeconds":90,"stepsDone":2,"stepsTotal":3,"state":"done","now":"Done","reason":"answer","resumes":0,"modelId":"claude-opus-5-5","tokens":{"input":10,"output":200,"cacheRead":3000,"cacheWrite":400},"toolCalls":42}
 ```
 
+A CLI run of an outside provider writes the same kind of line to `.ok/stats_outside.jsonl`, plus `provider`. It has `tokens` only when the provider script reports them.
+
 A resumed worker adds one more line when it ends again, with `resumes` one higher. `wallSeconds`, `tokens` and `toolCalls` count that run alone. `tokens` and `modelId` are there when Claude Code reported usage for the run. `toolCalls` is there when the mod saw at least one tool call of the run: it counts the `tool.call` events of that agent, so a reload of the mod during a run loses the count so far.
 
 `python .ok/tools/agent_stats.py` reads the session transcripts and prints about 5 lines per worker of the newest session: wall time, tool wait, model time, tokens, time per tool, failed results, files edited 3 or more times. `--totals` prints the sums over all those workers instead: the tools with the most time, the failed results that repeat, the `Time sinks:` lines that workers wrote, a count of the stats lines, and the runs with the most tool calls (with end time and tokens) when the lines have `toolCalls`. `--all` reads every session of the project. Agent ids as arguments pick those workers.
@@ -273,6 +314,7 @@ Then run `/reload-plugins` (or start a new session). The pane needs Claude Code 
 - `claude plugin test` in this folder runs the mod's tests.
 - `python tests/check_texts.py` checks that the templates and prompts still hold their rules. Its last line is `TEXTS_OK` or `TEXTS_FAILED <count>`.
 - `python tests/check_mark.py` runs `tools/mark.py` on temp plan files. Its last line is `MARK_TESTS_OK` or `MARK_TESTS_FAILED <count>`.
+- `python tests/check_providers.py` runs `tools/run_provider.py` with a fake provider and checks the example JSON files. Its last line is `PROVIDERS_OK` or `PROVIDERS_FAILED <count>`.
 
 ## Cost
 

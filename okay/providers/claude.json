@@ -1,0 +1,9 @@
+{
+  "about": "The host's own Claude models. A Claude main session starts them with its own worker tool. Opus is the hard worker, Sonnet the light worker. Fable starts only when the user asks for it in plain words.",
+  "host": "claude",
+  "models": {
+    "opus": ["low", "medium", "high", "xhigh", "max"],
+    "sonnet": ["low", "medium", "high"],
+    "fable": ["low", "medium", "high", "xhigh", "max"]
+  }
+}

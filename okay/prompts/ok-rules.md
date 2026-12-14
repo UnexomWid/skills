@@ -8,13 +8,20 @@ The user ran `/ok-rules`. Replace the files in `.ok/` that the Okay plugin owns 
    - `{{plugin}}/templates/RULES.md` to `.ok/RULES.md`
    - `{{plugin}}/tools/agent_stats.py` to `.ok/tools/agent_stats.py`
    - `{{plugin}}/tools/mark.py` to `.ok/tools/mark.py`
+   - `{{plugin}}/tools/run_provider.py` to `.ok/tools/run_provider.py`
+   - `{{plugin}}/templates/hosts/claude.md` to `.ok/hosts/claude.md`, after `mkdir -p .ok/hosts`
+   - When your host is `claude`: `{{plugin}}/templates/agents/ok-worker.md` and `{{plugin}}/templates/agents/ok-worker-mcp.md` to `~/.claude/agents/`, after `mkdir -p ~/.claude/agents`. These are the worker types that the host file names.
    - `{{plugin}}/templates/gitignore` to `.ok/.gitignore`, only when `.ok/.gitignore` is missing
 4. Give the project what the new rules need and it lacks. Do each step only when the thing is missing, and keep each file that is there:
    - `.ok/journal.md`: copy `{{plugin}}/templates/journal.md`.
-   - `.ok/reports/`: make the folder. Add the line `reports/` to `.ok/.gitignore` when it lacks it.
+   - `.ok/reports/`: make the folder.
+   - `.ok/.gitignore`: add each line of `{{plugin}}/templates/gitignore` that it lacks.
    - `.ok/briefs/`: copy each file of `{{plugin}}/templates/briefs` that `.ok/briefs/` does not have.
    - `.ok/WORKER.md`: when its "Report" section does not name `.ok/reports/`, replace that section with the "Report" and "Budget" sections of `{{plugin}}/templates/WORKER.md`. Keep the report lines that the project added.
    - HANDOFF.md "Tools" and the tools table of WORKER.md: add a row for `mark.py` when they lack it.
-5. Do not touch `.ok/HANDOFF.md` or `.ok/stages.md`, except the one tools row of step 4.
-6. Compare `.ok/scratch/RULES.previous.md` with the new `.ok/RULES.md`. Read the new `.ok/RULES.md` and follow it from now on.
-7. Tell the user in at most 3 lines what changed: the old and the new version, and each rule that changed in what it makes an agent do. Say "No change" when the files are equal. Add 1 line that lists what step 4 added, or "Nothing added". If a rule in HANDOFF.md now repeats or contradicts the new RULES.md, name it in one more line, but do not edit HANDOFF.md for it.
+   - `.ok/providers/`: when your host has no provider file there, copy the provider JSON of your host: the file in `{{plugin}}/providers/` whose `host` is your host, and its script when it names one. Never overwrite or delete a file in `.ok/providers/`.
+   - HANDOFF.md "Workers": when it is missing, add the section of `{{plugin}}/templates/HANDOFF.md` after "Where to find things", with 1 row for your host filled from the defaults of `.ok/hosts/<host>.md`.
+5. Delete `.ok/hosts/codex.md` and `.ok/tools/codex_stats.py` of the project when they exist.
+6. Do not touch `.ok/HANDOFF.md` or `.ok/stages.md`, except the tools row and the "Workers" section of step 4.
+7. Compare `.ok/scratch/RULES.previous.md` with the new `.ok/RULES.md`. Read the new `.ok/RULES.md` and follow it from now on.
+8. Tell the user in at most 3 lines what changed: the old and the new version, and each rule that changed in what it makes an agent do. Say "No change" when the files are equal. Add 1 line that lists what step 4 added, or "Nothing added". If a rule in HANDOFF.md now repeats or contradicts the new RULES.md, name it in one more line, but do not edit HANDOFF.md for it.

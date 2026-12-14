@@ -1,0 +1,8 @@
+{
+  "about": "Google Antigravity CLI (agy). An agent in the project folder that can read and write files. Good for ideas, a second opinion and a review. Reads pictures. The project text goes to Google.",
+  "icon": "💠",
+  "script": "agy.sh",
+  "models": {
+    "gemini-4-neon": ["medium", "high"]
+  }
+}
