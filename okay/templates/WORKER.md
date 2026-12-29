@@ -14,6 +14,7 @@ Every worker reads this file first. The brief from the orchestrator gives the go
 - **Git**: <the project's git rule, for example "never run `git commit`, `git add`, `git stash`, `git checkout` or `git reset`. `git status`, `git diff` and `git log` are fine.">
 - **Tests**: build the feature, then write its test and see it pass. Each assertion names the bug it catches. Never change, loosen or remove an assertion, remove a step or edit the test harness to get a pass. Report the failure with numbers.
 - **Run what your change can touch**: while you work and after each fix, run only the tests that your change can touch. After a failed full run, run only the failed tests again until they pass. Run the full suite 1 time at the end of the task.
+- **Do not disturb the user**: the user works on the same PC. Open no window, take no focus and send no input through the OS. Run tests headless or in the background.
 - **Fix your own errors**: end with a clean build and passing tests, or report why not.
 - **No workers of your own**: start no worker and no outside model. When you need one, say so in your report, and the orchestrator starts it.
 - **No extra files**: write no notes or planning files. Temp files, designs and reviews go in `.ok/scratch/`.

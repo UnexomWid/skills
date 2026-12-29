@@ -284,6 +284,18 @@ def stats_line(card, agent, provider, model, effort, began, ended, reason, token
     return line
 
 
+def note_run(root, provider, model, effort, title, failed):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import notes
+    except ImportError:
+        return "NOTES_MISSING no notes.py next to run_provider.py: /ok-rules copies it"
+    try:
+        return notes.record_run(root, provider, model, effort, title, failed)
+    except notes.Refused as error:
+        return f"NOTES_FAILED {error}"
+
+
 def shown(root, path):
     try:
         return os.path.relpath(path, root).replace("\\", "/")
@@ -325,6 +337,7 @@ def run(args):
     if not re.match(r"(done|blocked)\b", now_of(text), re.I) or reason != "answer":
         write(card, with_now(text, {"answer": "Done", "aborted": "Blocked: timeout", "error": "Blocked: failed"}[reason]))
     append_stats(root, stats_line(card, agent, args.provider, args.model, args.effort, began, ended, reason, tokens_in(out_dir)))
+    print(note_run(root, args.provider, args.model, args.effort, title, reason != "answer"))
 
     if answer:
         return f"EXT_OK {shown(root, answer)}"

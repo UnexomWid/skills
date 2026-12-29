@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROJECT: the look back</title>
+<style>
+:root {
+  --surface: #ffffff; --surface-2: #f5f6f8; --line: #e3e5ea;
+  --text: #191919; --text-2: #666666;
+  --mark: #257de0; --track: #eef1f5; --accent: #1757ac;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #191919; --surface-2: #232323; --line: #383838;
+    --text: #efefef; --text-2: #9c9c9c;
+    --mark: #338ced; --track: #2a2a2a; --accent: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--surface); color: var(--text); font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 24px 96px; }
+header.top { padding: 48px 0 8px; }
+h1 { font-size: 36px; line-height: 1.15; margin: 0 0 8px; }
+.sub { color: var(--text-2); margin: 0; }
+nav { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 0; margin: 20px 0 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+nav a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+section { padding-top: 32px; }
+h2 { font-size: 24px; margin: 0 0 8px; }
+h3 { font-size: 18px; margin: 24px 0 8px; }
+p { margin: 8px 0; }
+ul, ol { margin: 8px 0; padding-left: 22px; }
+li { margin: 6px 0; }
+code { font: 14px/1.4 Consolas, "Cascadia Mono", monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.card { background: var(--surface-2); border-radius: 10px; padding: 14px 18px; margin: 12px 0; }
+.card h3 { margin-top: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.tile { background: var(--surface-2); border-radius: 10px; padding: 14px 16px; }
+.tile b { display: block; font-size: 30px; line-height: 1.1; }
+.tile span { color: var(--text-2); font-size: 14px; }
+.num { display: inline-block; min-width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 14px; background: var(--text); color: var(--surface); font-weight: 600; font-size: 15px; margin-right: 8px; }
+blockquote { margin: 10px 0; padding: 4px 0 4px 14px; border-left: 3px solid var(--line); color: var(--text-2); font-style: italic; }
+.pair { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; overflow: hidden; }
+.pair div { padding: 8px 16px; border-top: 1px solid var(--line); }
+.pair div:first-child { border-top: 0; }
+.pair .tag { display: inline-block; width: 86px; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-2); }
+.row { display: grid; grid-template-columns: 210px 1fr 64px; align-items: center; gap: 10px; padding: 3px 0; font-size: 15px; }
+.row .track { background: var(--track); height: 14px; border-radius: 0 4px 4px 0; }
+.row .bar { background: var(--mark); height: 14px; border-radius: 0 4px 4px 0; }
+.row .val { text-align: right; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+details { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; padding: 0 16px; }
+details[open] { padding-bottom: 12px; }
+summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.pick b { margin-right: 6px; }
+.id { display: inline-block; min-width: 34px; font: 600 13px Consolas, "Cascadia Mono", monospace; color: var(--accent); }
+.small { color: var(--text-2); font-size: 14px; }
+@media (max-width: 640px) { .row { grid-template-columns: 120px 1fr 52px; } h1 { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>PROJECT: the look back</h1>
+  <p class="sub">FIRST DAY to LAST DAY</p>
+</header>
+
+<nav>
+  <a href="#cheat">Cheat sheet</a>
+  <a href="#short">In short</a>
+  <a href="#numbers">Numbers</a>
+  <a href="#lessons">Lessons</a>
+  <a href="#prompts">Your prompts</a>
+  <a href="#time">Your time</a>
+  <a href="#faults">My faults</a>
+  <a href="#detours">Detours</a>
+  <a href="#goal">Goal and result</a>
+  <a href="#since">Since last time</a>
+  <a href="#choices">Big choices</a>
+  <a href="#models">Models</a>
+  <a href="#code">The code</a>
+  <a href="#ideas">Ideas</a>
+  <a href="#next">Next project</a>
+  <a href="#sure">How sure</a>
+  <a href="#pick">What you can pick</a>
+</nav>
+
+<section id="cheat">
+  <h2>Cheat sheet</h2>
+  <div class="cols">
+    <div class="card"><h3>Do</h3><ul><li>LINE</li></ul></div>
+    <div class="card"><h3>Stop</h3><ul><li>LINE</li></ul></div>
+    <div class="card"><h3>Next project</h3><ul><li>LINE</li></ul></div>
+    <div class="card"><h3>This project</h3><ul><li>LINE</li></ul></div>
+  </div>
+</section>
+
+<section id="short">
+  <h2>In short</h2>
+  <div class="card">
+    <p><span class="num">1</span><b>CLAIM.</b> SENTENCE.</p>
+  </div>
+</section>
+
+<section id="numbers"><details><summary>The numbers: MAIN POINT</summary>
+  <div class="tiles"><div class="tile"><b>VALUE</b><span>LABEL</span></div></div>
+  <div class="row"><span>LABEL</span><div class="track"><div class="bar" style="width:50%"></div></div><span class="val">VALUE</span></div>
+</details></section>
+
+<section id="lessons"><details><summary>The lessons: MAIN POINT</summary>
+  <div class="card"><h3><span class="num">1</span>LESSON</h3><p>PROOF.</p></div>
+</details></section>
+
+<section id="prompts"><details><summary>Your prompts: MAIN POINT</summary>
+  <div class="pair"><div><span class="tag">You wrote</span>QUOTE</div><div><span class="tag">Better</span>BETTER FORM</div></div>
+</details></section>
+
+<section id="time"><details><summary>Your time: MAIN POINT</summary></details></section>
+<section id="faults"><details><summary>My faults: MAIN POINT</summary></details></section>
+<section id="detours"><details><summary>The detours: MAIN POINT</summary>
+  <table><tr><th>Detour</th><th>Cost</th><th>Cut short by</th></tr><tr><td>NAME</td><td>COST</td><td>ACT</td></tr></table>
+</details></section>
+<section id="goal"><details><summary>Goal and result: MAIN POINT</summary></details></section>
+<section id="since"><details><summary>Since the last look back: MAIN POINT</summary></details></section>
+<section id="choices"><details><summary>The big choices: MAIN POINT</summary>
+  <table><tr><th>Choice</th><th>Verdict</th><th>Next time</th></tr><tr><td>CHOICE</td><td>VERDICT</td><td>PICK</td></tr></table>
+</details></section>
+<section id="models"><details><summary>The models side by side: MAIN POINT</summary>
+  <div class="cols"><div class="card"><h3>MODEL</h3><p>3 LINES</p></div></div>
+</details></section>
+<section id="code"><details><summary>The code: MAIN POINT</summary></details></section>
+<section id="ideas"><details><summary>Ideas: MAIN POINT</summary></details></section>
+<section id="next"><details><summary>For your next project: MAIN POINT</summary></details></section>
+<section id="sure"><details><summary>How sure is this</summary><ul class="small"><li>GAP</li></ul></details></section>
+
+<section id="pick">
+  <h2>What you can pick</h2>
+  <div class="card"><p><span class="id">P1</span><b>THE ACT, WITH A VERB AND THE REAL FILE OR THING.</b></p><p>Case: 1 REAL CASE WITH ITS DATE AND QUOTE.</p><p class="small">COST. WHERE IT GOES.</p></div>
+  <details><summary>More picks</summary></details>
+</section>
+
+</div>
+</body>
+</html>

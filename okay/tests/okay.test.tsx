@@ -13,7 +13,7 @@ const TASK = 'Build the login form.'
 const PLAN = (name: string) => `# Plan\n## S1 ${name}\n- [ ] T1.1 one\n`
 const USAGE = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 3000, cache_creation_input_tokens: 400, model: 'claude-opus-5-5' }
 
-const PROMPT_COMMANDS = ['ok-init', 'ok-continue', 'ok-rules'] as const
+const PROMPT_COMMANDS = ['ok-init', 'ok-continue', 'ok-rules', 'ok-stop'] as const
 
 async function start($: Parameters<TestBody>[0], on: On, disk: Disk, now = START_MS) {
   const clock = mock.clock(on, { now })
@@ -88,6 +88,29 @@ test('a prompt command with no args says the user passed nothing', async ($, on)
   await clock.settle()
 
   expect(disk.submitted.map(one => one.text)).toEqual(['Passed: (nothing)'])
+})
+
+test('ok-stop starts by the context of the last response of the main session, never by the sum of a turn, and 1 time only', async ($, on) => {
+  const disk = withOk(diskOf({}))
+  disk.prompts.set('ok-stop.md', 'Stop: {{args}}')
+  spawner(on)
+  const clock = await start($, on, disk)
+  const fiveSteps = { ...USAGE, input_tokens: 10, cache_read_input_tokens: 199_990, cache_creation_input_tokens: 0 }
+
+  disk.contextTokens = 40_000
+  await $.turn.complete({ ...END, reason: 'answer', usage: fiveSteps })
+  await clock.settle()
+  expect(disk.submitted).toEqual([])
+
+  disk.contextTokens = 150_000
+  await $.turn.complete({ ...END, agentId: 'a9', reason: 'answer', usage: USAGE })
+  await clock.settle()
+  expect(disk.submitted).toEqual([])
+
+  await $.turn.complete({ ...END, reason: 'answer', usage: USAGE })
+  await $.turn.complete({ ...END, reason: 'answer', usage: USAGE })
+  await clock.settle()
+  expect(disk.submitted).toEqual([{ text: 'Stop: The context of this session reached 150,000 tokens.', asUser: true }])
 })
 
 test('a prompt command whose prompt file is missing says so and hands nothing to Claude', async ($, on) => {

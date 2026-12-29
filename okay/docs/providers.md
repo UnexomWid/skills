@@ -35,7 +35,7 @@ python .ok/tools/run_provider.py check [--timeout <s>]
 2. It writes the card `.ok/progress/<title slug>-<6 chars>.md` with the title, `Icon:`, `Model: <model> · <effort>`, `Agent: ext<10 hex>`, `Parent:` when given, and `Now: Thinking`.
 3. It copies the prompt to `.ok/scratch/ext/<card name>/prompt.md` and adds the `<progress-file>` block, so that the tool keeps its own steps on the card. While `Now:` still says Thinking, the runner sets `Thinking, <n> min` each minute.
 4. It starts the script and kills its whole process tree at the time limit (default 900 s).
-5. It sets `Now: Done`, `Blocked: timeout` or `Blocked: failed`, and appends 1 line to `.ok/stats_outside.jsonl`. The line has the form of the Claude stats lines, plus `provider`. It has `tokens` only when the script wrote them.
+5. It sets `Now: Done`, `Blocked: timeout` or `Blocked: failed`, and appends 1 line to `.ok/stats_outside.jsonl`. The line has the form of the Claude stats lines, plus `provider`. It has `tokens` only when the script wrote them. Then `tools/notes.py` next to it adds the run to `.ok/notes_<provider>.md`, worth open, and the runner prints `NOTE ...`. An open row with the same title gets 1 more run.
 6. Its last line is `EXT_OK <answer file>` or `EXT_FAILED <why>`. The exit code is 0 or 2.
 
 `check` asks each scripted provider for the one word OK with its cheap model, and prints `CHECK_OK`, `CHECK_FAILED` or `CHECK_NO_SCRIPT` per provider. It writes no card and no stats line. Its last line is `EXT_OK check passed for <n> providers` or `EXT_FAILED check failed for <names>`.

@@ -9,7 +9,7 @@ const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: true, 
 const END = { answer: '', durationMs: 1000, isAborted: false, turnId: 't1' } as const
 const TASK = 'Build the login form.'
 const NO_OK_LINE = 'No .ok folder in this project. /ok-init makes one.'
-const OTHER_COMMANDS = ['ok-continue', 'ok-rules', 'ok-workers', 'ok-stages'] as const
+const OTHER_COMMANDS = ['ok-continue', 'ok-rules', 'ok-retro', 'ok-stop', 'ok-workers', 'ok-stages'] as const
 const ALL_COMMANDS = ['ok-init', ...OTHER_COMMANDS]
 const LONG_WAIT = 30_000
 

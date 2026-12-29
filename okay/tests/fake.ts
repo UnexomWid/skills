@@ -40,6 +40,7 @@ export type Disk = {
   prompts: Map<string, string>
   submitted: { text: string; asUser: boolean }[]
   startedAt: number
+  contextTokens?: number
   writes: string[]
   looks: string[]
 }
@@ -138,7 +139,7 @@ export function fakeEngine(on: On, disk: Disk) {
         })),
     }
   })
-  on('session.usage', () => ({ value: { startedAt: disk.startedAt, context: { window: 200000 }, rateLimits: [] } }))
+  on('session.usage', () => ({ value: { startedAt: disk.startedAt, context: { window: 200000, tokens: disk.contextTokens }, rateLimits: [] } }))
   on('prompt.submit', (_, e) => {
     disk.submitted.push({ text: e.text, asUser: e.origin.kind === 'plugin' && e.origin.asUser === true })
     return { text: e.text }

@@ -18,22 +18,24 @@
 | `.ok/reports/` | The full report of each worker |
 | `.ok/tools/` | Scripts that agents call |
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. |
+| `.ok/notes_*.md` | The notes on what paid off: `notes_changes.md` for each own change of the way of work, 1 `notes_<provider>.md` per outside provider. The user reads them. |
 | <path> | <what it holds> |
 
 ## Workers
-<1 row per lead host. Each cell is a provider of `.ok/providers/`, one of its models and one of its efforts. `.ok/RULES.md` says when to use which.>
-| Lead host | Hard worker | Light worker |
-| :--- | :--- | :--- |
-| <host, for example `claude`> | <provider · model · effort, for example `claude · opus · high`> | <for example `claude · sonnet · medium`> |
+<`.ok/hosts/<host>.md` "Models" gives the defaults. Here only the user's answer to the Fable question and each change of the user, 1 line each with the date, for example "- Fable may help (user, 2026-12-01).". A provider here has its JSON in `.ok/providers/`.>
 
-## Project rules
-<One rule per line, each with its source and date, for example "- **Git**: never commit (user, 2026-12-01)." Rules from the init questions go here. A rule that is open goes under "Open questions for the user".>
+## Project rules of the user
+<One plain rule per line: what to do, and why when that helps, with no quote and no date, for example "- **Git**: never commit." Rules from the init questions go here. A rule that is open goes under "Open questions for the user".>
+
+## Project rules of the agent
+<One rule or design choice of an agent per line, as a plain rule with no date.>
 
 ## Tools
 | Tool | Command | Result |
 | :--- | :--- | :--- |
-| Set a mark | `python .ok/tools/mark.py <task id> <start\|done\|block\|todo\|user-due\|user-later> ["<new text>"] [--worker "<title>"] [--note "<note>"]` | Sets the mark in `.ok/stages.md` and adds a journal line. `--empty-journal` empties the journal. `MARK_OK ...` or `MARK_FAILED <why>` |
+| Set a mark | `python .ok/tools/mark.py <task id> <start\|done\|block\|todo\|user-due\|user-later\|add> ["<text>"] [--after <id>] [--worker "<title>"] [--note "<note>"]` | Sets the mark in `.ok/stages.md`, or adds the task, and adds a journal line. `--renumber` numbers the stages in file order. `--empty-journal` empties the journal. `MARK_OK ...` or `MARK_FAILED <why>` |
 | Agent cost report | `python .ok/tools/agent_stats.py [--totals] [agent id ...]` | About 5 lines per worker of the newest session. `--totals` prints the sums over all its workers. |
+| Notes on what paid off | `python .ok/tools/notes.py <open\|add\|set\|init> ...` | `open` lists the open rows of `.ok/notes_*.md` with their age and the workers since. `NOTES_OK ...` or `NOTES_FAILED <why>` |
 | <name> | `<command>` | <its last line> |
 
 ## Current State (<date>)
@@ -45,9 +47,6 @@
 
 ## Task notes
 <Only what a later worker or session needs, one line per task id.>
-
-## Stats findings
-<One line per finding: date, number of workers, the finding, the fix.>
 
 ## Parked findings
 <Findings that wait until they bite, one line each.>

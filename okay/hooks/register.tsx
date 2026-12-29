@@ -67,6 +67,8 @@ const TERMINAL_PROGRESS_ROWS = 2
 const ICON_CELLS = 2
 const BAR_ROWS = 0.25
 const EFFORT_COLOR: Record<string, string> = { L: 'warning', M: ORANGE, H: 'text', X: 'error', F: PURPLE }
+const STOP_TOKENS = 150_000
+const AUTO_STOP = 'The context of this session reached 150,000 tokens.'
 
 type CardLook = { wrap: 'truncate-end' | 'wrap'; iconColumns: number | undefined; model?: ReturnType<typeof modelOf> }
 
@@ -123,10 +125,12 @@ let isPolling = false
 let stagesStamp = ''
 let appending: Promise<unknown> = Promise.resolve()
 let ticker: Timer | undefined
+let isStopSent = false
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     requests.clear()
+    isStopSent = false
     await $.command.register({
       name: 'ok-init',
       description: 'Set up Okay in this project: the .ok folder, its rules, the handoff and the first stages',
@@ -139,6 +143,15 @@ export const register: Register = on => {
     await $.command.register({
       name: 'ok-rules',
       description: 'Replace .ok/RULES.md and the Okay tools in .ok/tools with this version of the plugin',
+    })
+    await $.command.register({
+      name: 'ok-retro',
+      description: 'Look back at the whole project with many workers, and write 1 HTML page with what to do better',
+      argumentHint: '[what to look at more]',
+    })
+    await $.command.register({
+      name: 'ok-stop',
+      description: 'End the session: start no worker, wait for the running ones, write the handoff',
     })
     await $.command.register({
       name: 'ok-workers',
@@ -162,9 +175,13 @@ export const register: Register = on => {
 
   on('command.run', { command: 'ok-init' }, ($, e) => handOff($, 'ok-init', e.args))
 
+  on('command.run', { command: 'ok-stop' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-stop', e.args) : NO_OK))
+
   on('command.run', { command: 'ok-continue' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-continue', e.args) : NO_OK))
 
   on('command.run', { command: 'ok-rules' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-rules', e.args) : NO_OK))
+
+  on('command.run', { command: 'ok-retro' }, async ($, e) => ((await wake($)) ? handOff($, 'ok-retro', e.args) : NO_OK))
 
   on('command.run', { command: 'ok-workers' }, async $ => ((await wake($)) ? openOn($, 'workers') : NO_OK))
 
@@ -223,6 +240,10 @@ export const register: Register = on => {
     const ended = await next(e)
     const isOn = await wake($)
     if (e.agentId !== undefined && isOn) await markEnd($, e.agentId, e).catch(() => undefined)
+    if (e.agentId === undefined && isOn && !isStopSent && (await contextNow($)) >= STOP_TOKENS) {
+      isStopSent = true
+      await handOff($, 'ok-stop', AUTO_STOP)
+    }
     if (e.agentId !== undefined) toolCalls.delete(e.agentId)
     return ended
   })
@@ -306,6 +327,11 @@ async function openOn($: EngineInterface, tab: Tab) {
   const opened = await $.ui.open({ id: PANE, title: TITLE })
 
   return { text: opened.isPlaced ? `Okay pane opened on ${TAB_LABEL[tab]}.` : `Okay pane waits: ${opened.reason}` }
+}
+
+// The usage of turn.complete sums every response of the turn. The session's context.tokens is the last response's input side alone.
+async function contextNow($: EngineInterface) {
+  return (await $.session.usage().catch(() => undefined))?.context.tokens ?? 0
 }
 
 async function handOff($: EngineInterface, name: string, args: string) {

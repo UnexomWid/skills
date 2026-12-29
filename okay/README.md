@@ -12,7 +12,7 @@ It's nice when things are okay.
 
 - Auto-monitors subagents: sees what takes the longest, proactively optimizes tools and flows continuously to **save time** and **tokens**
 - Live **status**: subagent progress, what is being done, what needs to be done, what needs your input
-- Clear text: speaks to you in **ASD-STE100 ELI5**
+- Clear text: speaks to you in **short, plain words**, as you would say it out loud
 - Decent token savings: sometimes uses a light worker for simple tasks, yep that's about it
 - More models if you want: hands tasks to other providers (Codex, Antigravity, ...) through their CLI
 
@@ -50,13 +50,15 @@ Okay acts only in a project with a `.ok/` folder at its root. In any other proje
 
 | Command | What it does |
 | :--- | :--- |
-| `/ok-init <idea, text or doc paths>` | Sets up Okay in this project. Claude reads what you passed and the project, asks you 3 to 5 questions and 2 about the workers (the hard and the light worker, and outside models), writes `.ok/`, adds one line to `CLAUDE.md`, plans the first stages, and waits for your go. |
+| `/ok-init <idea, text or doc paths>` | Sets up Okay in this project. Claude reads what you passed and the project, asks you 3 to 5 questions and 2 about the workers (if Fable may help, and outside models), writes `.ok/`, adds one line to `CLAUDE.md`, plans the first stages, and waits for your go. |
 | `/ok-continue [words]` | Starts a session. Claude reads `.ok/RULES.md`, `.ok/HANDOFF.md`, `.ok/journal.md`, `.ok/stages.md` and the host file `.ok/hosts/claude.md` and continues from the handoff and the journal. |
 | `/ok-rules` | Replaces `.ok/RULES.md`, the host files in `.ok/hosts/` and the Okay tools in `.ok/tools/` with this version of the plugin, adds what the new rules need and the project lacks (the journal, the folders, the brief templates, the report section of WORKER.md, the provider JSON of the host, the "Workers" section of the handoff), and says in a few lines what changed. It does not rewrite `.ok/HANDOFF.md`, and it never overwrites a file in `.ok/providers/`. |
+| `/ok-retro [words]` | A look back at the whole project. Claude collects your messages with `tools/user_messages.py`, tells you the workers and their models, and asks 1 time for your go, if Fable may run, and if you want the long list of picks. About 11 workers read your prompts, its own faults, the detours, the goal, the numbers, the code and the big choices (4 for a small project). A provider of `.ok/providers/` gets the big choices too. The result is 1 page `.ok/retro_<date>.html`: a cheat sheet at the top, closed sections, and the 5 best picks at the end. `.ok/retro_<date>_picks.md` keeps each pick with its report, so you can name a pick later. The briefs are in `templates/retro/`. |
+| `/ok-stop` | Ends the session well. Claude starts no new worker, waits for the running ones, writes the handoff and plays the sound that the handoff names. The plugin runs it by itself when a turn of the main session ends at 150,000 tokens of context or more. |
 | `/ok-stages` | Opens the pane on the Stages tab. The stages file is always `.ok/stages.md`. Words after the command change nothing, and the answer says so. |
 | `/ok-workers` | Opens the pane on the Workers tab. |
 
-`/ok-init`, `/ok-continue` and `/ok-rules` hand a prompt to Claude: the plugin reads `prompts/<command>.md`, fills in your words and the plugin folder, and submits it as your message just after the command ends. Edit those files to change what the commands do.
+`/ok-init`, `/ok-continue`, `/ok-rules`, `/ok-retro` and `/ok-stop` hand a prompt to Claude: the plugin reads `prompts/<command>.md`, fills in your words and the plugin folder, and submits it as your message just after the command ends. Edit those files to change what the commands do.
 
 ## A new project
 
@@ -73,7 +75,7 @@ Type `/ok-continue`. Add words to say more, for example `/ok-continue start T2.1
 
 ## Workers and providers
 
-A worker is always a provider, a model and an effort. The rules name no model. They say "hard worker" (the default: important work, vague tasks, design, review) and "light worker" (tightly scoped work that someone can check). HANDOFF.md "Workers" names both for each host. `/ok-init` guesses them and asks you. On Claude the defaults are Opus at high and Sonnet at medium.
+A worker is always a provider, a model and an effort. The rules name no model. The host file `.ok/hosts/<host>.md` "Models" gives the defaults per kind of work. HANDOFF.md "Workers" holds only what you changed, and your answer to the Fable question of `/ok-init`.
 
 - `.ok/providers/<name>.json`: 1 file per provider. It says what the provider is good at, its models and their efforts, and the script that starts its CLI. The orchestrator writes these files.
 - Own models as subagents, other providers as a CLI run. The main session starts a worker of its own host with its own worker tool (a subagent). It starts a worker of any other provider with the runner `python .ok/tools/run_provider.py run ...` (a CLI run).
@@ -94,7 +96,9 @@ A worker is always a provider, a model and an effort. The rules name no model. T
 | `.ok/models.json` | Optional model names and colors for the Workers chart. | the project | tracked |
 | `.ok/journal.md` | One line per task start, end or block since the handoff was last written. `mark.py` writes it. | the orchestrator | tracked |
 | `.ok/briefs/` | Brief templates, one per kind of task. The plugin ships review, design, build and research. | the orchestrator | tracked |
-| `.ok/tools/` | Scripts that agents call. `agent_stats.py`, `mark.py` and `run_provider.py` come from the plugin. | both | tracked |
+| `.ok/tools/` | Scripts that agents call. `agent_stats.py`, `mark.py`, `run_provider.py` and `notes.py` come from the plugin. | both | tracked |
+| `.ok/notes_changes.md` | The notes on what paid off: 1 row per change that the orchestrator made to the way of work on its own, with what it saw, what it changed and the worth. Line 3 counts yes, partly, no, cannot be measured and open. | the orchestrator | tracked |
+| `.ok/notes_<provider>.md` | The same for 1 outside provider: 1 row per run title, with the runs, model and effort, what was asked, what was used and the worth. The runner writes the row. | the runner and the orchestrator | tracked |
 | `.ok/hosts/` | 1 host file per host: how to start, resume and ask there. | the plugin | tracked |
 | `.ok/providers/` | 1 JSON per provider, and the scripts that start their CLI. | the orchestrator | tracked |
 | `.ok/progress/` | Progress files of workers. | the plugin | ignored |
@@ -104,6 +108,27 @@ A worker is always a provider, a model and an effort. The rules name no model. T
 | `.ok/scratch/` | Temp files, designs, reviews. Safe to delete. | workers | ignored |
 
 `.ok/.gitignore` ignores the last 5. A search from the project root skips them, so search them with an explicit path.
+
+## What changed in 0.9.2
+- A rule is a plain rule with no quote and no date, a dropped rule is deleted, never idle and stop when the plan is empty, fix a fault everywhere, a pick is not a fence, as asked or ask, the cause before a ban, a "why" is a real question, ask only when the workers have 20 minutes left, the full suite only at the end of a stage, do not disturb the user, and a backup before a task that moves or deletes many files.
+
+## What changed in 0.9.1
+
+- Notes on what paid off in each project: `.ok/notes_changes.md` and 1 `.ok/notes_<provider>.md` per outside provider. The user reads them.
+- `tools/notes.py`: `init` makes the files, `add change` adds a row, `open` lists the open rows with their age and the workers that ended since (from `stats.jsonl` and `stats_outside.jsonl`), `set` fills the worth. A row with 5 workers since is `ready`. Its last line is `NOTES_OK` or `NOTES_FAILED <why>`.
+- `run_provider.py` writes the row of each outside run when it ends, worth open. Runs with the same title share 1 open row with a count.
+- `/ok-continue` and `/ok-stop` list the open rows and fill the ready ones. RULES.md "Get better" says to add a row in the turn of the change and to fill rows also in the middle of a stage. HANDOFF.md has no "Stats findings" section: `/ok-rules` moves its lines into `notes_changes.md`.
+- `/ok-init` and `/ok-rules` copy `notes.py` and make the files. `/ok-retro` reads them.
+
+## What changed in 0.9.0
+
+- `mark.py <id> add "<text>" [--after <id>]` adds a task. `mark.py --renumber` numbers the stages in file order. `mark.py` reads a plan with mixed line ends.
+- `/ok-stop` ends a session well. The plugin runs it by itself at 150,000 tokens of context.
+- The model defaults stand only in the host file "Models": Sonnet at medium, Opus at medium, Opus at high for hard work, Fable for critique and the big picture. `/ok-init` asks 1 time if Fable may help.
+- HANDOFF.md has 2 sections of project rules: the rules of the user and the rules of the agent. `/ok-rules` splits an old section.
+- New rules: sort each message of the user, design choices, delete own temp files with no question, show do not tell, a large report is 1 HTML page, a critic for a look or a sound, a new check names its fault.
+- Reports to the user: plain words as said out loud, only what the user can see or must do, no made-up names, each ask 1 time, no empty part, at most 5 choices. The ASD-STE100 rule and the 3 fixed parts are gone.
+- `/ok-retro`: a look back at the whole project as 1 HTML page. It ends with the 5 best picks. Its tool `user_messages.py` writes local times and `turns.tsv`.
 
 ## What changed in 0.8.2
 
@@ -315,6 +340,8 @@ Then run `/reload-plugins` (or start a new session). The pane needs Claude Code 
 - `python tests/check_texts.py` checks that the templates and prompts still hold their rules. Its last line is `TEXTS_OK` or `TEXTS_FAILED <count>`.
 - `python tests/check_mark.py` runs `tools/mark.py` on temp plan files. Its last line is `MARK_TESTS_OK` or `MARK_TESTS_FAILED <count>`.
 - `python tests/check_providers.py` runs `tools/run_provider.py` with a fake provider and checks the example JSON files. Its last line is `PROVIDERS_OK` or `PROVIDERS_FAILED <count>`.
+- `python tests/check_notes.py` runs `tools/notes.py` and `tools/run_provider.py` on a temp project. Its last line is `NOTES_TESTS_OK` or `NOTES_TESTS_FAILED <count>`.
+- `python tests/check_retro.py` runs `tools/user_messages.py` on a fake transcript and checks the texts of `/ok-retro`. Its last line is `RETRO_OK` or `RETRO_FAILED <count>`.
 
 ## Cost
 

@@ -35,12 +35,12 @@ async function start($: Parameters<TestBody>[0], on: On, disk: Disk) {
 const twoFiles = (store: Record<string, unknown> = {}) =>
   diskOf({ 'stages.md': { text: PLAN, mtimeMs: 1000 }, 'P.md': { text: WORKER, mtimeMs: 1000 } }, store)
 
-test('the pane opens at start titled Okay, and the five ok- commands are registered with no old cards- or unprefixed name', async ($, on) => {
+test('the pane opens at start titled Okay, and the seven ok- commands are registered with no old cards- or unprefixed name', async ($, on) => {
   const disk = twoFiles()
   await start($, on, disk)
 
   expect(disk.titles).toEqual(['Okay'])
-  expect(disk.commands).toEqual(['ok-init', 'ok-continue', 'ok-rules', 'ok-workers', 'ok-stages'])
+  expect(disk.commands).toEqual(['ok-init', 'ok-continue', 'ok-rules', 'ok-retro', 'ok-stop', 'ok-workers', 'ok-stages'])
   expect(disk.commands.every(name => name.startsWith('ok-'))).toBe(true)
   for (const old of ['cards-workers', 'cards-stages', 'workers', 'stages']) expect(disk.commands).not.toContain(old)
 })
